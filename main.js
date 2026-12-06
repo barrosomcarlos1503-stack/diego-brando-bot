@@ -6,19 +6,24 @@ const {
 } = require("@whiskeysockets/baileys");
 
 const pino = require("pino");
-const fs = require("fs");
+const commands = require("./commands");
 
 const PREFIX = ".";
 const BOT_NAME = "DIEGO BRANDO";
-
 const OWNER = "5493764672185";
 
-const COMMANDS = {
-  menu: "Muestra el menú",
-  ping: "Comprueba la velocidad",
-  info: "Información del bot",
-  owner: "Información del propietario"
-};
+let reconnecting = false;
+
+function getText(message) {
+  const msg = message.message || {};
+  return (
+    msg.conversation ||
+    msg.extendedTextMessage?.text ||
+    msg.imageMessage?.caption ||
+    msg.videoMessage?.caption ||
+    ""
+  );
+}
 
 async function startBot() {
   const { state, saveCreds } =
@@ -27,99 +32,85 @@ async function startBot() {
   const sock = makeWASocket({
     auth: state,
     logger: pino({ level: "silent" }),
-    browser: ["Diego Brando", "Chrome", "1.0.0"]
+    browser: [BOT_NAME, "Chrome", "1.0.0"]
   });
 
   sock.ev.on("creds.update", saveCreds);
 
-  sock.ev.on("connection.update", (update) => {
+  sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect } = update;
 
     if (connection === "open") {
+      reconnecting = false;
       console.log("╔══════════════════════════╗");
       console.log("║   DIEGO BRANDO ONLINE    ║");
       console.log("╚══════════════════════════╝");
+      console.log("Sistema de comandos conectado.");
     }
 
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
 
-      if (code !== DisconnectReason.loggedOut) {
-        startBot();
-      } else {
+      if (code !== DisconnectReason.loggedOut && !reconnecting) {
+        reconnecting = true;
+        console.log("Conexión perdida. Reconectando...");
+        setTimeout(() => startBot(), 3000);
+      } else if (code === DisconnectReason.loggedOut) {
         console.log("Sesión cerrada. Requiere vinculación.");
       }
     }
   });
 
   sock.ev.on("messages.upsert", async ({ messages }) => {
-    const msg = messages[0];
+    for (const msg of messages) {
+      try {
+        if (!msg.message || msg.key.fromMe) continue;
 
-    if (!msg.message || msg.key.fromMe) return;
+        const from = msg.key.remoteJid;
+        if (!from || from === "status@broadcast") continue;
 
-    const from = msg.key.remoteJid;
+        const text = getText(msg).trim();
 
-    const text =
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      "";
+        if (!text.startsWith(PREFIX)) continue;
 
-    if (!text.startsWith(PREFIX)) return;
+        const parts = text.slice(PREFIX.length).trim().split(/\s+/);
+        const commandName = (parts.shift() || "").toLowerCase();
+        const args = parts;
 
-    const args = text.slice(1).trim().split(/\s+/);
-    const command = args.shift().toLowerCase();
+        if (!commandName) continue;
 
-    console.log(`[COMANDO] ${command} | ${from}`);
+        console.log(
+          `[COMANDO] ${commandName} | ${from}`
+        );
 
-    if (command === "menu") {
-      const menu = `
-╭━━━〔 𝐃𝐈𝐄𝐆𝐎 𝐁𝐑𝐀𝐍𝐃𝐎 〕━━━╮
-┃
-┃  「 THE WORLD 」
-┃
-┃  ♛ INFORMACIÓN
-┃  ├─ .menu
-┃  ├─ .ping
-┃  ├─ .info
-┃  └─ .owner
-┃
-┃  ♜ SISTEMA
-┃  ├─ Estado: ONLINE
-┃  └─ Versión: 1.0.0
-┃
-╰━━━━━━━━━━━━━━━━━━━━━━╯
-     「 THE WORLD IS MINE 」
-`;
-      await sock.sendMessage(from, { text: menu });
-    }
+        const command = commands.getCommand(commandName);
 
-    else if (command === "ping") {
-      await sock.sendMessage(from, {
-        text: "⚡ DIEGO BRANDO: ONLINE."
-      });
-    }
+        if (!command || typeof command.execute !== "function") {
+          await sock.sendMessage(from, {
+            text: `⚠️ El comando .${commandName} no existe.`
+          });
+          continue;
+        }
 
-    else if (command === "info") {
-      await sock.sendMessage(from, {
-        text: `『 ${BOT_NAME} 』\nVersión: 1.0.0\nSistema: Baileys`
-      });
-    }
+        console.log(`[EJECUTANDO] .${commandName}`);
 
-    else if (command === "owner") {
-      await sock.sendMessage(from, {
-        text: `Propietario principal:\n+${OWNER}`
-      });
-    }
+        await command.execute(sock, msg, args);
 
-    else {
-      await sock.sendMessage(from, {
-        text: `⚠️ El comando .${command} no existe.`
-      });
+        console.log(`[COMPLETADO] .${commandName}`);
+
+      } catch (error) {
+        console.error("[ERROR DE COMANDO]", error);
+
+        await sock.sendMessage(msg.key.remoteJid, {
+          text: "❌ Ocurrió un error al ejecutar el comando."
+        }).catch(() => {});
+      }
     }
   });
 
   console.log("Iniciando sistema Diego Brando...");
 }
 
-startBot().catch(console.error);
-    
+startBot().catch(error => {
+  console.error("Error al iniciar el bot:", error);
+});
