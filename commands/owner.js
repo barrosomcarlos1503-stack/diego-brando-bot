@@ -1,4 +1,3 @@
-
 const fs = require("fs");
 const path = require("path");
 
@@ -6,19 +5,54 @@ const OWNER_ABSOLUTO = "5493764672185";
 const DB_PATH = path.join(__dirname, "../owners.json");
 
 function getOwners() {
-  if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(DB_PATH, JSON.stringify([]));
-  }
+  try {
+    if (!fs.existsSync(DB_PATH)) {
+      fs.writeFileSync(DB_PATH, "[]", "utf8");
+    }
 
-  return JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+    const data = JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+
+    if (!Array.isArray(data)) {
+      console.error("[OWNERS] owners.json no contiene una lista.");
+      return [];
+    }
+
+    return [...new Set(
+      data
+        .filter(number => typeof number === "string")
+        .map(number => number.replace(/\D/g, ""))
+        .filter(number =>
+          number.length >= 8 &&
+          number.length <= 15 &&
+          number !== OWNER_ABSOLUTO
+        )
+    )];
+  } catch (error) {
+    console.error("[OWNERS] Error leyendo owners.json:", error);
+    return [];
+  }
 }
 
 function saveOwners(owners) {
-  fs.writeFileSync(DB_PATH, JSON.stringify(owners, null, 2));
+  const validOwners = [...new Set(
+    owners
+      .map(number => String(number).replace(/\D/g, ""))
+      .filter(number =>
+        number.length >= 8 &&
+        number.length <= 15 &&
+        number !== OWNER_ABSOLUTO
+      )
+  )];
+
+  fs.writeFileSync(
+    DB_PATH,
+    JSON.stringify(validOwners, null, 2),
+    "utf8"
+  );
 }
 
 function senderNumbers(msg) {
-  const key = msg.key || {};
+  const key = msg?.key || {};
 
   return [
     key.participantAlt,
@@ -26,7 +60,7 @@ function senderNumbers(msg) {
     key.participant,
     key.remoteJid
   ]
-    .filter(Boolean)
+    .filter(jid => typeof jid === "string")
     .filter(jid =>
       jid.endsWith("@s.whatsapp.net") ||
       jid.endsWith("@c.us")
@@ -43,10 +77,9 @@ function isAbsoluteOwner(msg) {
 function isOwner(msg) {
   const numbers = senderNumbers(msg);
 
-  return (
-    numbers.includes(OWNER_ABSOLUTO) ||
-    getOwners().some(number => numbers.includes(number))
-  );
+  if (numbers.includes(OWNER_ABSOLUTO)) return true;
+
+  return getOwners().some(number => numbers.includes(number));
 }
 
 module.exports = {
@@ -57,16 +90,17 @@ module.exports = {
     description: "Añade un owner",
     category: "owner",
     premium: false,
+
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "⛔ Solo el owner absoluto puede usar este comando."
+          text: "⛔ Solo Umbraofc, owner absoluto, puede añadir owners."
         });
       }
 
       const target = (args[0] || "").replace(/\D/g, "");
 
-      if (!target || target.length < 8 || target.length > 15) {
+      if (target.length < 8 || target.length > 15) {
         return sock.sendMessage(msg.key.remoteJid, {
           text: "Uso: .addowner 549XXXXXXXXX"
         });
@@ -99,23 +133,30 @@ module.exports = {
     description: "Quita un owner",
     category: "owner",
     premium: false,
+
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "⛔ Solo el owner absoluto puede usar este comando."
+          text: "⛔ Solo Umbraofc, owner absoluto, puede quitar owners."
         });
       }
 
       const target = (args[0] || "").replace(/\D/g, "");
 
-      if (!target || target === OWNER_ABSOLUTO) {
+      if (target.length < 8 || target.length > 15) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "No puedes quitar al owner absoluto."
+          text: "Uso: .delowner 549XXXXXXXXX"
+        });
+      }
+
+      if (target === OWNER_ABSOLUTO) {
+        return sock.sendMessage(msg.key.remoteJid, {
+          text: "⛔ No puedes quitar al owner absoluto."
         });
       }
 
       const owners = getOwners();
-      const updated = owners.filter(n => n !== target);
+      const updated = owners.filter(number => number !== target);
 
       if (updated.length === owners.length) {
         return sock.sendMessage(msg.key.remoteJid, {
@@ -135,6 +176,7 @@ module.exports = {
     description: "Lista los owners",
     category: "owner",
     premium: false,
+
     execute: async (sock, msg) => {
       if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
@@ -146,7 +188,9 @@ module.exports = {
 
       const list = [
         `♛ OWNER ABSOLUTO: ${OWNER_ABSOLUTO}`,
-        ...owners.map((n, i) => `${i + 1}. ${n}`)
+        ...owners.map((number, index) =>
+          `${index + 1}. ${number}`
+        )
       ];
 
       return sock.sendMessage(msg.key.remoteJid, {
@@ -155,3 +199,4 @@ module.exports = {
     }
   }
 };
+                    
