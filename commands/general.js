@@ -17,6 +17,10 @@ module.exports = {
         typeof options.isAbsoluteOwner === "function" &&
         options.isAbsoluteOwner(msg);
 
+      const subOwner =
+        typeof options.isSubBotOwner === "function" &&
+        options.isSubBotOwner(msg);
+
       const sections = [
         `╔════════════════════════════╗
        ♛ ${BOT_NAME} ♛
@@ -76,7 +80,7 @@ module.exports = {
 ┗━━━━━━━━━━━━━━━━`
       ];
 
-      if (premium || absoluteOwner) {
+      if (premium || absoluteOwner || subOwner) {
         sections.push(`
 ┏━━〔 PREMIUM 〕
 ┃ .serbot
