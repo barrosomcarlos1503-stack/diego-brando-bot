@@ -1,4 +1,3 @@
-
 const general = require("./general");
 const owner = require("./owner");
 const premium = require("./premium");
@@ -7,6 +6,8 @@ const tools = require("./tools");
 const fun = require("./fun");
 const anime = require("./anime");
 
+const pairing = require("../lib/pairing");
+
 const commands = {
   ...general,
   ...owner,
@@ -14,7 +15,81 @@ const commands = {
   ...groups,
   ...tools,
   ...fun,
-  ...anime
+  ...anime,
+
+  serbot: {
+    description: "Vincula un sub-bot",
+    category: "subbots",
+    premium: false,
+    execute: async (sock, msg, args) => {
+      const number = (args[0] || "").replace(/\D/g, "");
+
+      if (!number) {
+        return sock.sendMessage(msg.key.remoteJid, {
+          text: "Uso: .serbot 549XXXXXXXXX"
+        });
+      }
+
+      try {
+        await pairing.startSubBot(
+          number,
+          (chat, content) => sock.sendMessage(chat, content),
+          msg.key.remoteJid
+        );
+      } catch (error) {
+        console.error("[SUBBOT]", error);
+
+        await sock.sendMessage(msg.key.remoteJid, {
+          text: `No se pudo iniciar el sub-bot: ${error.message}`
+        });
+      }
+    }
+  },
+
+  bots: {
+    description: "Muestra los sub-bots",
+    category: "subbots",
+    premium: false,
+    execute: async (sock, msg) => {
+      const active = pairing.getActiveBots();
+      const pending = pairing.getPendingBots();
+
+      const text = [
+        "♛ DIEGO BRANDO — SUB-BOTS ♛",
+        "",
+        "CONECTADOS:",
+        active.map((n, i) => `${i + 1}. ${n}`).join("\n") || "Ninguno",
+        "",
+        "PENDIENTES:",
+        pending.map((n, i) => `${i + 1}. ${n}`).join("\n") || "Ninguno"
+      ].join("\n");
+
+      await sock.sendMessage(msg.key.remoteJid, { text });
+    }
+  },
+
+  stopbot: {
+    description: "Desconecta un sub-bot",
+    category: "subbots",
+    premium: false,
+    execute: async (sock, msg, args) => {
+      const number = (args[0] || "").replace(/\D/g, "");
+
+      if (!number) {
+        return sock.sendMessage(msg.key.remoteJid, {
+          text: "Uso: .stopbot 549XXXXXXXXX"
+        });
+      }
+
+      const stopped = await pairing.stopSubBot(number);
+
+      await sock.sendMessage(msg.key.remoteJid, {
+        text: stopped
+          ? `♛ Sub-bot ${number} desconectado.`
+          : "No se encontró ese sub-bot activo."
+      });
+    }
+  }
 };
 
 function getCommand(name) {
