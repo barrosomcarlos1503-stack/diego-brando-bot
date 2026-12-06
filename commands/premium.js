@@ -1,3 +1,4 @@
+
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -71,24 +72,6 @@ function senderNumber(msg) {
   return "";
 }
 
-function isPremiumNumber(number) {
-  if (!number) return false;
-
-  const db = getDatabase();
-  const expiration = Number(db.users[number]);
-
-  if (!Number.isFinite(expiration) || expiration <= Date.now()) {
-    if (Object.prototype.hasOwnProperty.call(db.users, number)) {
-      delete db.users[number];
-      saveDatabase(db);
-    }
-
-    return false;
-  }
-
-  return true;
-}
-
 function getTokenExpiration(tokenData) {
   if (!tokenData || typeof tokenData !== "object") {
     return 0;
@@ -121,9 +104,7 @@ module.exports = {
 
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
-        return reply(
-          sock,
-          msg,
+        return reply(sock, msg,
           "⛔ Solo el owner absoluto puede generar tokens."
         );
       }
@@ -131,9 +112,7 @@ module.exports = {
       const days = Number(args[0] || 30);
 
       if (!Number.isInteger(days) || days < 1 || days > 365) {
-        return reply(
-          sock,
-          msg,
+        return reply(sock, msg,
           "Uso: .generartoken 30\nDuración permitida: 1 a 365 días."
         );
       }
@@ -156,24 +135,19 @@ module.exports = {
 
         saveDatabase(db);
 
-        return reply(
-          sock,
-          msg,
-          [
-            "♛ TOKEN PREMIUM ♛",
-            "",
-            `Código: ${token}`,
-            `Duración Premium: ${days} días`,
-            "Validez del código: 24 horas",
-            "",
-            `Canje: .token ${token}`,
-            "",
-            "♛ DIEGO BRANDO ♛"
-          ].join("\n")
-        );
+        return reply(sock, msg, [
+          "♛ TOKEN PREMIUM ♛",
+          "",
+          `Código: ${token}`,
+          `Duración Premium: ${days} días`,
+          "Validez del código: 24 horas",
+          "",
+          `Canje: .token ${token}`,
+          "",
+          "♛ DIEGO BRANDO ♛"
+        ].join("\n"));
       } catch (error) {
         console.error("[PREMIUM TOKEN]", error);
-
         return reply(sock, msg, "❌ No se pudo generar el token.");
       }
     }
@@ -189,14 +163,13 @@ module.exports = {
       const number = senderNumber(msg);
 
       if (!number) {
-        return reply(
-          sock,
-          msg,
+        return reply(sock, msg,
           "No pude identificar tu número de WhatsApp."
         );
       }
 
-      if (!/^[A-F0-9]{16}$/.test(code)) {
+      // Acepta tokens antiguos de 12 y nuevos de 16 caracteres.
+      if (!/^(?:[A-F0-9]{12}|[A-F0-9]{16})$/.test(code)) {
         return reply(sock, msg, "❌ Token inválido o ya utilizado.");
       }
 
@@ -205,9 +178,7 @@ module.exports = {
         const tokenData = db.tokens[code];
 
         if (!tokenData) {
-          return reply(
-            sock,
-            msg,
+          return reply(sock, msg,
             "❌ Token inválido o ya utilizado."
           );
         }
@@ -218,9 +189,7 @@ module.exports = {
           delete db.tokens[code];
           saveDatabase(db);
 
-          return reply(
-            sock,
-            msg,
+          return reply(sock, msg,
             "⌛ Este token ha caducado. Solicita uno nuevo."
           );
         }
@@ -241,27 +210,22 @@ module.exports = {
 
         db.users[number] = currentExpiration + days * DAY;
 
-        // Un token solo puede utilizarse una vez.
+        // Cada token solo puede utilizarse una vez.
         delete db.tokens[code];
 
         saveDatabase(db);
 
-        return reply(
-          sock,
-          msg,
-          [
-            "♛ PREMIUM ACTIVADO ♛",
-            "",
-            `Usuario: ${number}`,
-            `Días añadidos: ${days}`,
-            `Vence: ${new Date(db.users[number]).toLocaleDateString()}`,
-            "",
-            "¡Gracias por utilizar Diego Brando!"
-          ].join("\n")
-        );
+        return reply(sock, msg, [
+          "♛ PREMIUM ACTIVADO ♛",
+          "",
+          `Usuario: ${number}`,
+          `Días añadidos: ${days}`,
+          `Vence: ${new Date(db.users[number]).toLocaleDateString()}`,
+          "",
+          "¡Gracias por utilizar Diego Brando!"
+        ].join("\n"));
       } catch (error) {
         console.error("[PREMIUM REDEEM]", error);
-
         return reply(sock, msg, "❌ No se pudo canjear el token.");
       }
     }
@@ -284,29 +248,26 @@ module.exports = {
         const expiration = Number(db.users[number]);
 
         if (!Number.isFinite(expiration) || expiration <= Date.now()) {
-          if (db.users[number]) {
+          if (Object.prototype.hasOwnProperty.call(db.users, number)) {
             delete db.users[number];
             saveDatabase(db);
           }
 
-          return reply(sock, msg, "Tu cuenta no tiene Premium activo.");
+          return reply(sock, msg,
+            "Tu cuenta no tiene Premium activo."
+          );
         }
 
-        return reply(
-          sock,
-          msg,
-          [
-            "♛ ESTADO PREMIUM ♛",
-            "",
-            "Estado: ACTIVO",
-            `Vence: ${new Date(expiration).toLocaleString()}`,
-            "",
-            "♛ DIEGO BRANDO ♛"
-          ].join("\n")
-        );
+        return reply(sock, msg, [
+          "♛ ESTADO PREMIUM ♛",
+          "",
+          "Estado: ACTIVO",
+          `Vence: ${new Date(expiration).toLocaleString()}`,
+          "",
+          "♛ DIEGO BRANDO ♛"
+        ].join("\n"));
       } catch (error) {
         console.error("[PREMIUM STATUS]", error);
-
         return reply(sock, msg, "❌ No se pudo consultar tu estado.");
       }
     }
@@ -319,9 +280,7 @@ module.exports = {
 
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
-        return reply(
-          sock,
-          msg,
+        return reply(sock, msg,
           "⛔ Solo el owner absoluto puede retirar Premium."
         );
       }
@@ -329,9 +288,7 @@ module.exports = {
       const target = String(args[0] || "").replace(/\D/g, "");
 
       if (target.length < 8 || target.length > 15) {
-        return reply(
-          sock,
-          msg,
+        return reply(sock, msg,
           "Uso: .delpremium 549XXXXXXXXX"
         );
       }
@@ -339,17 +296,20 @@ module.exports = {
       try {
         const db = getDatabase();
 
-        if (!db.users[target]) {
-          return reply(sock, msg, "Ese usuario no tiene Premium registrado.");
+        if (!Object.prototype.hasOwnProperty.call(db.users, target)) {
+          return reply(sock, msg,
+            "Ese usuario no tiene Premium registrado."
+          );
         }
 
         delete db.users[target];
         saveDatabase(db);
 
-        return reply(sock, msg, `Se retiró el Premium de ${target}.`);
+        return reply(sock, msg,
+          `Se retiró el Premium de ${target}.`
+        );
       } catch (error) {
         console.error("[PREMIUM DELETE]", error);
-
         return reply(sock, msg, "❌ No se pudo retirar el Premium.");
       }
     }
@@ -362,9 +322,7 @@ module.exports = {
 
     execute: async (sock, msg) => {
       if (!isAbsoluteOwner(msg)) {
-        return reply(
-          sock,
-          msg,
+        return reply(sock, msg,
           "⛔ Solo el owner absoluto puede consultar esta lista."
         );
       }
@@ -383,23 +341,18 @@ module.exports = {
           `${index + 1}. ${number} — ${new Date(Number(expiration)).toLocaleDateString()}`
         );
 
-        return reply(
-          sock,
-          msg,
-          [
-            "♛ USUARIOS PREMIUM ♛",
-            "",
-            `Total: ${users.length}`,
-            "",
-            lines.join("\n") || "No hay usuarios Premium activos."
-          ].join("\n")
-        );
+        return reply(sock, msg, [
+          "♛ USUARIOS PREMIUM ♛",
+          "",
+          `Total: ${users.length}`,
+          "",
+          lines.join("\n") || "No hay usuarios Premium activos."
+        ].join("\n"));
       } catch (error) {
         console.error("[PREMIUM LIST]", error);
-
         return reply(sock, msg, "❌ No se pudo obtener la lista Premium.");
       }
     }
   }
 };
-        
+          
