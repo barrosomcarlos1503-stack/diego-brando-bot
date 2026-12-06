@@ -1,3 +1,4 @@
+
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -10,6 +11,7 @@ const path = require("path");
 const readline = require("readline");
 
 const commands = require("./commands");
+const { isAbsoluteOwner } = require("./commands/owner");
 
 const {
   handleMessage,
@@ -191,7 +193,8 @@ async function startBot() {
       for (const msg of messages || []) {
         try {
           await handleMessage(sock, msg, commands, {
-            hasPremium
+            hasPremium,
+            isAbsoluteOwner
           });
         } catch (error) {
           console.error("[MESSAGE HANDLER]", error);
@@ -218,4 +221,3 @@ startBot().catch(error => {
   console.error("Error al iniciar el bot:", error);
   process.exitCode = 1;
 });
-          
