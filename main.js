@@ -10,6 +10,7 @@ const path = require("path");
 const readline = require("readline");
 
 const commands = require("./commands");
+
 const {
   handleMessage,
   handleGroupParticipantsUpdate
@@ -17,11 +18,11 @@ const {
 
 const BOT_NAME = "DIEGO BRANDO";
 const PREMIUM_DB = path.join(__dirname, "premium.json");
+const SESSION_PATH = path.join(__dirname, "session");
 
 let reconnectTimer = null;
 let isStarting = false;
 let pairingPhone = null;
-let currentSock = null;
 
 function askPhone() {
   return new Promise(resolve => {
@@ -30,15 +31,18 @@ function askPhone() {
       output: process.stdout
     });
 
-    rl.question("Introduce tu número con código de país: ", answer => {
-      rl.close();
-      resolve(answer.replace(/\D/g, ""));
-    });
+    rl.question(
+      "Introduce tu número con código de país: ",
+      answer => {
+        rl.close();
+        resolve(answer.replace(/\D/g, ""));
+      }
+    );
   });
 }
 
 function senderNumber(msg) {
-  const key = msg.key || {};
+  const key = msg?.key || {};
 
   const candidates = [
     key.participantAlt,
@@ -49,11 +53,14 @@ function senderNumber(msg) {
 
   for (const jid of candidates) {
     if (
-      jid &&
+      typeof jid === "string" &&
       (jid.endsWith("@s.whatsapp.net") ||
        jid.endsWith("@c.us"))
     ) {
-      return jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+      return jid
+        .split("@")[0]
+        .split(":")[0]
+        .replace(/\D/g, "");
     }
   }
 
@@ -68,9 +75,14 @@ function hasPremium(msg) {
       fs.readFileSync(PREMIUM_DB, "utf8")
     );
 
-    const expiration = db.users?.[senderNumber(msg)];
+    const number = senderNumber(msg);
+    const expiration = Number(db.users?.[number]);
 
-    return Boolean(expiration && expiration > Date.now());
+    return Boolean(
+      number &&
+      Number.isFinite(expiration) &&
+      expiration > Date.now()
+    );
   } catch (error) {
     console.error("[PREMIUM DB]", error);
     return false;
@@ -79,11 +91,12 @@ function hasPremium(msg) {
 
 async function startBot() {
   if (isStarting) return;
+
   isStarting = true;
 
   try {
     const { state, saveCreds } =
-      await useMultiFileAuthState(path.join(__dirname, "session"));
+      await useMultiFileAuthState(SESSION_PATH);
 
     const sock = makeWASocket({
       auth: state,
@@ -93,8 +106,6 @@ async function startBot() {
       syncFullHistory: false
     });
 
-    currentSock = sock;
-
     sock.ev.on("creds.update", saveCreds);
 
     if (!state.creds.registered) {
@@ -103,7 +114,9 @@ async function startBot() {
       }
 
       if (!/^\d{8,15}$/.test(pairingPhone)) {
-        throw new Error("Número inválido. Incluye el código de país.");
+        throw new Error(
+          "Número inválido. Incluye el código de país."
+        );
       }
 
       const code = await sock.requestPairingCode(pairingPhone);
@@ -115,7 +128,7 @@ async function startBot() {
       console.log("\nIntroduce el código en WhatsApp.");
     }
 
-    sock.ev.on("connection.update", async update => {
+    sock.ev.on("connection.update", update => {
       const { connection, lastDisconnect } = update;
 
       if (connection === "open") {
@@ -130,18 +143,21 @@ async function startBot() {
       if (connection === "close") {
         const code = lastDisconnect?.error?.output?.statusCode;
 
-        currentSock = null;
-
         if (code === DisconnectReason.loggedOut) {
-          console.log("Sesión cerrada. Necesitas vincular nuevamente.");
+          console.log(
+            "Sesión cerrada. Necesitas vincular nuevamente."
+          );
           return;
         }
 
-        console.log("Conexión perdida. Preparando reconexión...");
+        console.log(
+          "Conexión perdida. Preparando reconexión..."
+        );
 
         if (!reconnectTimer) {
           reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
+
             startBot().catch(error => {
               console.error("[RECONEXIÓN]", error);
             });
@@ -150,20 +166,30 @@ async function startBot() {
       }
     });
 
-    sock.ev.on("messages.upsert", async ({ messages }) => {
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      // Solo procesar mensajes nuevos, no historial sincronizado.
+      if (type !== "notify") return;
+
       for (const msg of messages || []) {
-        await handleMessage(sock, msg, commands, {
-          hasPremium
-        });
+        try {
+          await handleMessage(sock, msg, commands, {
+            hasPremium
+          });
+        } catch (error) {
+          console.error("[MESSAGE HANDLER]", error);
+        }
       }
     });
 
     sock.ev.on("group-participants.update", async update => {
-      await handleGroupParticipantsUpdate(sock, update);
+      try {
+        await handleGroupParticipantsUpdate(sock, update);
+      } catch (error) {
+        console.error("[GROUP PARTICIPANTS]", error);
+      }
     });
 
     console.log("Iniciando sistema Diego Brando...");
-
   } finally {
     isStarting = false;
   }
@@ -173,4 +199,3 @@ startBot().catch(error => {
   console.error("Error al iniciar el bot:", error);
   process.exitCode = 1;
 });
-          
