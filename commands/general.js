@@ -1,11 +1,14 @@
+
 const BOT_NAME = "DIEGO BRANDO";
 const OWNER = "5493764672185";
+const CHANNEL = "https://whatsapp.com/channel/0029Vb95qUICHDycwkP2tY1S";
 
 module.exports = {
   menu: {
     description: "Muestra el menú principal",
     category: "general",
     premium: false,
+
     execute: async (sock, msg) => {
       const menu = `
 ╔════════════════════════════╗
@@ -55,6 +58,14 @@ module.exports = {
 ┃ .demote
 ┃ .tagall
 ┃ .hidetag
+┃ .setwelcome
+┃ .delwelcome
+┃ .welcome
+┃ .testwelcome
+┃ .setbye
+┃ .delbye
+┃ .bye
+┃ .testbye
 ┗━━━━━━━━━━━━━━━━
 
 ┏━━〔 OWNER 〕
@@ -64,6 +75,9 @@ module.exports = {
 ┃ .generartoken
 ┃ .delpremium
 ┃ .listpremium
+┃ .serbot
+┃ .bots
+┃ .stopbot
 ┗━━━━━━━━━━━━━━━━
 
 ┏━━〔 PREMIUM 〕
@@ -71,8 +85,13 @@ module.exports = {
 ┃ .premium
 ┗━━━━━━━━━━━━━━━━
 
-「 DIEGO BRANDO — JOJO'S 」
-      `;
+╔════════════════════════════╗
+       POWERED BY UMBRAOFC
+╚════════════════════════════╝
+
+Canal oficial:
+${CHANNEL}
+`;
 
       return sock.sendMessage(msg.key.remoteJid, {
         text: menu
@@ -84,6 +103,7 @@ module.exports = {
     description: "Comprueba la respuesta del bot",
     category: "general",
     premium: false,
+
     execute: async (sock, msg) => {
       return sock.sendMessage(msg.key.remoteJid, {
         text: "♛ PONG — DIEGO BRANDO está activo."
@@ -95,9 +115,15 @@ module.exports = {
     description: "Información del bot",
     category: "general",
     premium: false,
+
     execute: async (sock, msg) => {
       return sock.sendMessage(msg.key.remoteJid, {
-        text: `♛ ${BOT_NAME}\nVersión: 1.0.0\nPrefijo: .\nBiblioteca: Baileys`
+        text:
+          `♛ ${BOT_NAME}\n` +
+          "Versión: 1.0.0\n" +
+          "Biblioteca: Baileys\n" +
+          "Creador: UMBRAOFC\n" +
+          `Canal: ${CHANNEL}`
       });
     }
   },
@@ -106,6 +132,7 @@ module.exports = {
     description: "Muestra el owner absoluto",
     category: "general",
     premium: false,
+
     execute: async (sock, msg) => {
       return sock.sendMessage(msg.key.remoteJid, {
         text: `♛ OWNER ABSOLUTO ♛\n+${OWNER}`
