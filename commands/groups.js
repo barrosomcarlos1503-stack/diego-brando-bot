@@ -1,35 +1,70 @@
 
+function getSender(msg) {
+  return msg.key.participant || msg.key.remoteJid;
+}
+
+function getQuoted(msg) {
+  return msg.message?.extendedTextMessage?.contextInfo?.participant;
+}
+
+async function getGroupPermissions(sock, msg) {
+  const from = msg.key.remoteJid;
+
+  if (!from?.endsWith("@g.us")) {
+    await sock.sendMessage(from, {
+      text: "Este comando solo funciona en grupos."
+    });
+    return null;
+  }
+
+  const metadata = await sock.groupMetadata(from);
+  const participants = metadata.participants;
+
+  const sender = participants.find(p => p.id === getSender(msg));
+  const botId = sock.user.id.split(":")[0];
+  const bot = participants.find(
+    p => p.id.split(":")[0] === botId
+  );
+
+  if (!sender?.admin) {
+    await sock.sendMessage(from, {
+      text: "⛔ Necesitas ser administrador del grupo."
+    });
+    return null;
+  }
+
+  if (!bot?.admin) {
+    await sock.sendMessage(from, {
+      text: "⛔ Necesito ser administrador del grupo."
+    });
+    return null;
+  }
+
+  return { from, metadata };
+}
+
 module.exports = {
   kick: {
     description: "Expulsa a un miembro",
     category: "groups",
     premium: false,
     execute: async (sock, msg) => {
-      const from = msg.key.remoteJid;
-      if (!from.endsWith("@g.us")) {
-        return sock.sendMessage(from, { text: "Solo funciona en grupos." });
-      }
+      const group = await getGroupPermissions(sock, msg);
+      if (!group) return;
 
-      const metadata = await sock.groupMetadata(from);
-      const bot = metadata.participants.find(p => p.id === sock.user.id);
-      const sender = metadata.participants.find(
-        p => p.id === (msg.key.participant || msg.key.remoteJid)
-      );
+      const target = getQuoted(msg);
 
-      if (!bot?.admin || !sender?.admin) {
-        return sock.sendMessage(from, {
-          text: "Necesitas ser administrador y el bot también."
-        });
-      }
-
-      const quoted = msg.message?.extendedTextMessage?.contextInfo?.participant;
-      if (!quoted) {
-        return sock.sendMessage(from, {
+      if (!target) {
+        return sock.sendMessage(group.from, {
           text: "Responde al mensaje de la persona que quieres expulsar."
         });
       }
 
-      await sock.groupParticipantsUpdate(from, [quoted], "remove");
+      await sock.groupParticipantsUpdate(
+        group.from,
+        [target],
+        "remove"
+      );
     }
   },
 
@@ -38,25 +73,22 @@ module.exports = {
     category: "groups",
     premium: false,
     execute: async (sock, msg) => {
-      const from = msg.key.remoteJid;
-      if (!from.endsWith("@g.us")) return;
+      const group = await getGroupPermissions(sock, msg);
+      if (!group) return;
 
-      const metadata = await sock.groupMetadata(from);
-      const sender = metadata.participants.find(
-        p => p.id === (msg.key.participant || msg.key.remoteJid)
-      );
-      const bot = metadata.participants.find(p => p.id === sock.user.id);
+      const target = getQuoted(msg);
 
-      if (!sender?.admin || !bot?.admin) {
-        return sock.sendMessage(from, { text: "Faltan permisos de administrador." });
-      }
-
-      const target = msg.message?.extendedTextMessage?.contextInfo?.participant;
       if (!target) {
-        return sock.sendMessage(from, { text: "Responde al mensaje del miembro." });
+        return sock.sendMessage(group.from, {
+          text: "Responde al mensaje del miembro."
+        });
       }
 
-      await sock.groupParticipantsUpdate(from, [target], "promote");
+      await sock.groupParticipantsUpdate(
+        group.from,
+        [target],
+        "promote"
+      );
     }
   },
 
@@ -65,25 +97,22 @@ module.exports = {
     category: "groups",
     premium: false,
     execute: async (sock, msg) => {
-      const from = msg.key.remoteJid;
-      if (!from.endsWith("@g.us")) return;
+      const group = await getGroupPermissions(sock, msg);
+      if (!group) return;
 
-      const metadata = await sock.groupMetadata(from);
-      const sender = metadata.participants.find(
-        p => p.id === (msg.key.participant || msg.key.remoteJid)
-      );
-      const bot = metadata.participants.find(p => p.id === sock.user.id);
+      const target = getQuoted(msg);
 
-      if (!sender?.admin || !bot?.admin) {
-        return sock.sendMessage(from, { text: "Faltan permisos de administrador." });
-      }
-
-      const target = msg.message?.extendedTextMessage?.contextInfo?.participant;
       if (!target) {
-        return sock.sendMessage(from, { text: "Responde al mensaje del miembro." });
+        return sock.sendMessage(group.from, {
+          text: "Responde al mensaje del miembro."
+        });
       }
 
-      await sock.groupParticipantsUpdate(from, [target], "demote");
+      await sock.groupParticipantsUpdate(
+        group.from,
+        [target],
+        "demote"
+      );
     }
   },
 
@@ -92,13 +121,12 @@ module.exports = {
     category: "groups",
     premium: false,
     execute: async (sock, msg, args) => {
-      const from = msg.key.remoteJid;
-      if (!from.endsWith("@g.us")) return;
+      const group = await getGroupPermissions(sock, msg);
+      if (!group) return;
 
-      const metadata = await sock.groupMetadata(from);
-      const mentions = metadata.participants.map(p => p.id);
+      const mentions = group.metadata.participants.map(p => p.id);
 
-      await sock.sendMessage(from, {
+      await sock.sendMessage(group.from, {
         text: `♛ DIEGO BRANDO ♛\n\n${args.join(" ") || "Atención a todos."}`,
         mentions
       });
@@ -110,17 +138,16 @@ module.exports = {
     category: "groups",
     premium: false,
     execute: async (sock, msg, args) => {
-      const from = msg.key.remoteJid;
-      if (!from.endsWith("@g.us")) return;
+      const group = await getGroupPermissions(sock, msg);
+      if (!group) return;
 
-      const metadata = await sock.groupMetadata(from);
-      const mentions = metadata.participants.map(p => p.id);
+      const mentions = group.metadata.participants.map(p => p.id);
 
-      await sock.sendMessage(from, {
+      await sock.sendMessage(group.from, {
         text: args.join(" ") || "♛ DIEGO BRANDO ♛",
         mentions
       });
     }
   }
 };
-      
+    
