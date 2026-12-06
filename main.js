@@ -16,6 +16,10 @@ const {
   handleGroupParticipantsUpdate
 } = require("./lib/messageHandler");
 
+const {
+  restoreSubBots
+} = require("./lib/pairing");
+
 const BOT_NAME = "DIEGO BRANDO";
 const PREMIUM_DB = path.join(__dirname, "premium.json");
 const SESSION_PATH = path.join(__dirname, "session");
@@ -23,6 +27,7 @@ const SESSION_PATH = path.join(__dirname, "session");
 let reconnectTimer = null;
 let isStarting = false;
 let pairingPhone = null;
+let subBotsRestoreStarted = false;
 
 function askPhone() {
   return new Promise(resolve => {
@@ -54,8 +59,10 @@ function senderNumber(msg) {
   for (const jid of candidates) {
     if (
       typeof jid === "string" &&
-      (jid.endsWith("@s.whatsapp.net") ||
-       jid.endsWith("@c.us"))
+      (
+        jid.endsWith("@s.whatsapp.net") ||
+        jid.endsWith("@c.us")
+      )
     ) {
       return jid
         .split("@")[0]
@@ -83,6 +90,7 @@ function hasPremium(msg) {
       Number.isFinite(expiration) &&
       expiration > Date.now()
     );
+
   } catch (error) {
     console.error("[PREMIUM DB]", error);
     return false;
@@ -128,16 +136,27 @@ async function startBot() {
       console.log("\nIntroduce el código en WhatsApp.");
     }
 
-    sock.ev.on("connection.update", update => {
+    sock.ev.on("connection.update", async update => {
       const { connection, lastDisconnect } = update;
 
       if (connection === "open") {
         console.log("\n╔══════════════════════════╗");
         console.log("║   DIEGO BRANDO ONLINE    ║");
         console.log("╚══════════════════════════╝");
+
         console.log("Sistema de comandos conectado.");
         console.log("Prefijos universales activos.");
         console.log("Bienvenidas y despedidas conectadas.");
+
+        if (!subBotsRestoreStarted) {
+          subBotsRestoreStarted = true;
+
+          console.log("[SUBBOTS] Iniciando restauración...");
+
+          restoreSubBots().catch(error => {
+            console.error("[SUBBOTS RESTORE]", error);
+          });
+        }
       }
 
       if (connection === "close") {
@@ -167,7 +186,6 @@ async function startBot() {
     });
 
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
-      // Solo procesar mensajes nuevos, no historial sincronizado.
       if (type !== "notify") return;
 
       for (const msg of messages || []) {
@@ -190,6 +208,7 @@ async function startBot() {
     });
 
     console.log("Iniciando sistema Diego Brando...");
+
   } finally {
     isStarting = false;
   }
@@ -199,3 +218,4 @@ startBot().catch(error => {
   console.error("Error al iniciar el bot:", error);
   process.exitCode = 1;
 });
+          
