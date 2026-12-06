@@ -1,4 +1,3 @@
-
 const BOT_NAME = "DIEGO BRANDO";
 const OWNER = "5493764672185";
 const CHANNEL = "https://whatsapp.com/channel/0029Vb95qUICHDycwkP2tY1S";
@@ -9,9 +8,17 @@ module.exports = {
     category: "general",
     premium: false,
 
-    execute: async (sock, msg) => {
-      const menu = `
-╔════════════════════════════╗
+    execute: async (sock, msg, args, options = {}) => {
+      const premium =
+        typeof options.hasPremium === "function" &&
+        options.hasPremium(msg);
+
+      const absoluteOwner =
+        typeof options.isAbsoluteOwner === "function" &&
+        options.isAbsoluteOwner(msg);
+
+      const sections = [
+        `╔════════════════════════════╗
        ♛ ${BOT_NAME} ♛
 ╚════════════════════════════╝
 
@@ -66,36 +73,46 @@ module.exports = {
 ┃ .delbye
 ┃ .bye
 ┃ .testbye
-┗━━━━━━━━━━━━━━━━
+┗━━━━━━━━━━━━━━━━`
+      ];
 
-┏━━〔 OWNER 〕
+      if (premium || absoluteOwner) {
+        sections.push(`
+┏━━〔 PREMIUM 〕
+┃ .serbot
+┃ .bots
+┃ .stopbot
+┃ .bc
+┃ .token
+┃ .premium
+┗━━━━━━━━━━━━━━━━`);
+      }
+
+      if (absoluteOwner) {
+        sections.push(`
+┏━━〔 OWNER ABSOLUTO 〕
 ┃ .addowner
 ┃ .delowner
 ┃ .owners
 ┃ .generartoken
 ┃ .delpremium
 ┃ .listpremium
-┃ .serbot
-┃ .bots
-┃ .stopbot
-┗━━━━━━━━━━━━━━━━
+┗━━━━━━━━━━━━━━━━`);
+      }
 
-┏━━〔 PREMIUM 〕
-┃ .token
-┃ .premium
-┗━━━━━━━━━━━━━━━━
-
+      sections.push(`
 ╔════════════════════════════╗
        POWERED BY UMBRAOFC
 ╚════════════════════════════╝
 
 Canal oficial:
-${CHANNEL}
-`;
+${CHANNEL}`);
 
-      return sock.sendMessage(msg.key.remoteJid, {
-        text: menu
-      });
+      return sock.sendMessage(
+        msg.key.remoteJid,
+        { text: sections.join("\n") },
+        { quoted: msg }
+      );
     }
   },
 
