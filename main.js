@@ -29,8 +29,29 @@ function getText(message) {
 }
 
 function senderNumber(msg) {
-  const sender = msg.key.participant || msg.key.remoteJid || "";
-  return sender.split("@")[0].split(":")[0].replace(/\D/g, "");
+  const key = msg.key || {};
+
+  const candidates = [
+    key.participantAlt,
+    key.remoteJidAlt,
+    key.participant,
+    key.remoteJid
+  ];
+
+  for (const jid of candidates) {
+    if (
+      jid &&
+      (jid.endsWith("@s.whatsapp.net") ||
+       jid.endsWith("@c.us"))
+    ) {
+      return jid
+        .split("@")[0]
+        .split(":")[0]
+        .replace(/\D/g, "");
+    }
+  }
+
+  return "";
 }
 
 function hasPremium(msg) {
@@ -154,4 +175,4 @@ async function startBot() {
 startBot().catch(error => {
   console.error("Error al iniciar el bot:", error);
 });
-            
+    
