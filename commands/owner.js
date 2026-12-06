@@ -17,16 +17,42 @@ function saveOwners(owners) {
   fs.writeFileSync(DB_PATH, JSON.stringify(owners, null, 2));
 }
 
-function senderNumber(msg) {
-  const sender = msg.key.participant || msg.key.remoteJid;
-  return sender.split("@")[0].split(":")[0].replace(/\D/g, "");
+function senderNumbers(msg) {
+  const key = msg.key || {};
+
+  return [
+    key.participantAlt,
+    key.remoteJidAlt,
+    key.participant,
+    key.remoteJid
+  ]
+    .filter(Boolean)
+    .filter(jid =>
+      jid.endsWith("@s.whatsapp.net") ||
+      jid.endsWith("@c.us")
+    )
+    .map(jid =>
+      jid.split("@")[0].split(":")[0].replace(/\D/g, "")
+    );
 }
 
 function isAbsoluteOwner(msg) {
-  return senderNumber(msg) === OWNER_ABSOLUTO;
+  return senderNumbers(msg).includes(OWNER_ABSOLUTO);
+}
+
+function isOwner(msg) {
+  const numbers = senderNumbers(msg);
+
+  return (
+    numbers.includes(OWNER_ABSOLUTO) ||
+    getOwners().some(number => numbers.includes(number))
+  );
 }
 
 module.exports = {
+  isAbsoluteOwner,
+  isOwner,
+
   addowner: {
     description: "Añade un owner",
     category: "owner",
@@ -40,7 +66,7 @@ module.exports = {
 
       const target = (args[0] || "").replace(/\D/g, "");
 
-      if (!target || target.length < 8) {
+      if (!target || target.length < 8 || target.length > 15) {
         return sock.sendMessage(msg.key.remoteJid, {
           text: "Uso: .addowner 549XXXXXXXXX"
         });
