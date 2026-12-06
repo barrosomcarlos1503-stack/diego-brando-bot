@@ -1,12 +1,31 @@
+
 const general = require("./general");
-const owner = require("./owner");
+const ownerModule = require("./owner");
 const premium = require("./premium");
 const groups = require("./groups");
 const tools = require("./tools");
 const fun = require("./fun");
 const anime = require("./anime");
 
+const { isAbsoluteOwner } = ownerModule;
+
+const owner = {
+  addowner: ownerModule.addowner,
+  delowner: ownerModule.delowner,
+  owners: ownerModule.owners
+};
+
 const pairing = require("../lib/pairing");
+
+async function onlyAbsoluteOwner(sock, msg) {
+  if (isAbsoluteOwner(msg)) return true;
+
+  await sock.sendMessage(msg.key.remoteJid, {
+    text: "⛔ Solo el owner absoluto puede utilizar este comando."
+  });
+
+  return false;
+}
 
 const commands = {
   ...general,
@@ -22,6 +41,8 @@ const commands = {
     category: "subbots",
     premium: false,
     execute: async (sock, msg, args) => {
+      if (!(await onlyAbsoluteOwner(sock, msg))) return;
+
       const number = (args[0] || "").replace(/\D/g, "");
 
       if (!number) {
@@ -51,6 +72,8 @@ const commands = {
     category: "subbots",
     premium: false,
     execute: async (sock, msg) => {
+      if (!(await onlyAbsoluteOwner(sock, msg))) return;
+
       const active = pairing.getActiveBots();
       const pending = pairing.getPendingBots();
 
@@ -73,6 +96,8 @@ const commands = {
     category: "subbots",
     premium: false,
     execute: async (sock, msg, args) => {
+      if (!(await onlyAbsoluteOwner(sock, msg))) return;
+
       const number = (args[0] || "").replace(/\D/g, "");
 
       if (!number) {
@@ -116,3 +141,4 @@ module.exports = {
   getAllCommands,
   getCommandsByCategory
 };
+                                               
