@@ -1,4 +1,3 @@
-
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -8,6 +7,8 @@ const {
 const pino = require("pino");
 const fs = require("fs");
 const path = require("path");
+const readline = require("readline");
+
 const commands = require("./commands");
 
 const PREFIX = ".";
@@ -15,6 +16,21 @@ const BOT_NAME = "DIEGO BRANDO";
 const PREMIUM_DB = path.join(__dirname, "premium.json");
 
 let reconnecting = false;
+let pairingPhone = null;
+
+function askPhone() {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout
+    });
+
+    rl.question("Introduce tu número con código de país: ", (answer) => {
+      rl.close();
+      resolve(answer.replace(/\D/g, ""));
+    });
+  });
+}
 
 function getText(message) {
   const msg = message.message || {};
@@ -44,10 +60,7 @@ function senderNumber(msg) {
       (jid.endsWith("@s.whatsapp.net") ||
        jid.endsWith("@c.us"))
     ) {
-      return jid
-        .split("@")[0]
-        .split(":")[0]
-        .replace(/\D/g, "");
+      return jid.split("@")[0].split(":")[0].replace(/\D/g, "");
     }
   }
 
@@ -83,6 +96,24 @@ async function startBot() {
 
   sock.ev.on("creds.update", saveCreds);
 
+  if (!state.creds.registered) {
+    if (!pairingPhone) {
+      pairingPhone = await askPhone();
+    }
+
+    if (!/^\d{8,15}$/.test(pairingPhone)) {
+      throw new Error("Número inválido. Usa código de país y número.");
+    }
+
+    const code = await sock.requestPairingCode(pairingPhone);
+
+    console.log("\n╔══════════════════════════╗");
+    console.log("║   CÓDIGO DE VINCULACIÓN  ║");
+    console.log("╚══════════════════════════╝");
+    console.log("\nCÓDIGO: " + code);
+    console.log("\nIntroduce este código en WhatsApp.");
+  }
+
   sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect } = update;
 
@@ -105,9 +136,8 @@ async function startBot() {
         setTimeout(() => {
           startBot().catch(console.error);
         }, 3000);
-
       } else if (code === DisconnectReason.loggedOut) {
-        console.log("Sesión cerrada. Requiere vinculación.");
+        console.log("Sesión cerrada. Requiere nueva vinculación.");
       }
     }
   });
@@ -136,12 +166,9 @@ async function startBot() {
         const command = commands.getCommand(commandName);
 
         if (!command || typeof command.execute !== "function") {
-          console.log(`[NO EXISTE] .${commandName}`);
-
           await sock.sendMessage(from, {
             text: `⚠️ El comando .${commandName} no existe.`
           });
-
           continue;
         }
 
@@ -149,15 +176,10 @@ async function startBot() {
           await sock.sendMessage(from, {
             text: "♛ Este comando es exclusivo para usuarios Premium.\n\nUsa .premium para consultar tu estado."
           });
-
           continue;
         }
 
-        console.log(`[EJECUTANDO] .${commandName}`);
-
         await command.execute(sock, msg, args);
-
-        console.log(`[COMPLETADO] .${commandName}`);
 
       } catch (error) {
         console.error("[ERROR DE COMANDO]", error);
@@ -175,4 +197,3 @@ async function startBot() {
 startBot().catch(error => {
   console.error("Error al iniciar el bot:", error);
 });
-    
