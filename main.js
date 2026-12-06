@@ -6,16 +6,19 @@ const {
 } = require("@whiskeysockets/baileys");
 
 const pino = require("pino");
+const fs = require("fs");
+const path = require("path");
 const commands = require("./commands");
 
 const PREFIX = ".";
 const BOT_NAME = "DIEGO BRANDO";
-const OWNER = "5493764672185";
+const PREMIUM_DB = path.join(__dirname, "premium.json");
 
 let reconnecting = false;
 
 function getText(message) {
   const msg = message.message || {};
+
   return (
     msg.conversation ||
     msg.extendedTextMessage?.text ||
@@ -23,6 +26,28 @@ function getText(message) {
     msg.videoMessage?.caption ||
     ""
   );
+}
+
+function senderNumber(msg) {
+  const sender = msg.key.participant || msg.key.remoteJid || "";
+  return sender.split("@")[0].split(":")[0].replace(/\D/g, "");
+}
+
+function hasPremium(msg) {
+  try {
+    if (!fs.existsSync(PREMIUM_DB)) return false;
+
+    const db = JSON.parse(
+      fs.readFileSync(PREMIUM_DB, "utf8")
+    );
+
+    const expiration = db.users?.[senderNumber(msg)];
+
+    return Boolean(expiration && expiration > Date.now());
+  } catch (error) {
+    console.error("[PREMIUM DB]", error);
+    return false;
+  }
 }
 
 async function startBot() {
@@ -42,6 +67,7 @@ async function startBot() {
 
     if (connection === "open") {
       reconnecting = false;
+
       console.log("╔══════════════════════════╗");
       console.log("║   DIEGO BRANDO ONLINE    ║");
       console.log("╚══════════════════════════╝");
@@ -54,7 +80,11 @@ async function startBot() {
       if (code !== DisconnectReason.loggedOut && !reconnecting) {
         reconnecting = true;
         console.log("Conexión perdida. Reconectando...");
-        setTimeout(() => startBot(), 3000);
+
+        setTimeout(() => {
+          startBot().catch(console.error);
+        }, 3000);
+
       } else if (code === DisconnectReason.loggedOut) {
         console.log("Sesión cerrada. Requiere vinculación.");
       }
@@ -67,6 +97,7 @@ async function startBot() {
         if (!msg.message || msg.key.fromMe) continue;
 
         const from = msg.key.remoteJid;
+
         if (!from || from === "status@broadcast") continue;
 
         const text = getText(msg).trim();
@@ -79,16 +110,25 @@ async function startBot() {
 
         if (!commandName) continue;
 
-        console.log(
-          `[COMANDO] ${commandName} | ${from}`
-        );
+        console.log(`[COMANDO] ${commandName} | ${from}`);
 
         const command = commands.getCommand(commandName);
 
         if (!command || typeof command.execute !== "function") {
+          console.log(`[NO EXISTE] .${commandName}`);
+
           await sock.sendMessage(from, {
             text: `⚠️ El comando .${commandName} no existe.`
           });
+
+          continue;
+        }
+
+        if (command.premium && !hasPremium(msg)) {
+          await sock.sendMessage(from, {
+            text: "♛ Este comando es exclusivo para usuarios Premium.\n\nUsa .premium para consultar tu estado."
+          });
+
           continue;
         }
 
@@ -114,3 +154,4 @@ async function startBot() {
 startBot().catch(error => {
   console.error("Error al iniciar el bot:", error);
 });
+            
