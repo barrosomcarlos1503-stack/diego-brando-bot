@@ -1,3 +1,4 @@
+
 const general = require("./general");
 const ownerModule = require("./owner");
 const premium = require("./premium");
@@ -6,6 +7,7 @@ const tools = require("./tools");
 const fun = require("./fun");
 const anime = require("./anime");
 const welcome = require("./welcome");
+const broadcast = require("./broadcast");
 
 const { isAbsoluteOwner } = ownerModule;
 const pairing = require("../lib/pairing");
@@ -81,6 +83,7 @@ const commands = {
   ...fun,
   ...anime,
   ...welcome,
+  ...broadcast,
 
   serbot: {
     description: "Vincula tu propio número como sub-bot",
@@ -271,4 +274,4 @@ module.exports = {
   getAllCommands,
   getCommandsByCategory
 };
-        
+      
