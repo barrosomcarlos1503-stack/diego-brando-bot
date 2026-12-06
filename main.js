@@ -10,38 +10,31 @@ const path = require("path");
 const readline = require("readline");
 
 const commands = require("./commands");
+const {
+  handleMessage,
+  handleGroupParticipantsUpdate
+} = require("./lib/messageHandler");
 
-const PREFIX = ".";
 const BOT_NAME = "DIEGO BRANDO";
 const PREMIUM_DB = path.join(__dirname, "premium.json");
 
-let reconnecting = false;
+let reconnectTimer = null;
+let isStarting = false;
 let pairingPhone = null;
+let currentSock = null;
 
 function askPhone() {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     const rl = readline.createInterface({
       input: process.stdin,
       output: process.stdout
     });
 
-    rl.question("Introduce tu número con código de país: ", (answer) => {
+    rl.question("Introduce tu número con código de país: ", answer => {
       rl.close();
       resolve(answer.replace(/\D/g, ""));
     });
   });
-}
-
-function getText(message) {
-  const msg = message.message || {};
-
-  return (
-    msg.conversation ||
-    msg.extendedTextMessage?.text ||
-    msg.imageMessage?.caption ||
-    msg.videoMessage?.caption ||
-    ""
-  );
 }
 
 function senderNumber(msg) {
@@ -85,115 +78,99 @@ function hasPremium(msg) {
 }
 
 async function startBot() {
-  const { state, saveCreds } =
-    await useMultiFileAuthState("session");
+  if (isStarting) return;
+  isStarting = true;
 
-  const sock = makeWASocket({
-    auth: state,
-    logger: pino({ level: "silent" }),
-    browser: [BOT_NAME, "Chrome", "1.0.0"]
-  });
+  try {
+    const { state, saveCreds } =
+      await useMultiFileAuthState(path.join(__dirname, "session"));
 
-  sock.ev.on("creds.update", saveCreds);
+    const sock = makeWASocket({
+      auth: state,
+      logger: pino({ level: "silent" }),
+      browser: [BOT_NAME, "Chrome", "1.0.0"],
+      markOnlineOnConnect: false,
+      syncFullHistory: false
+    });
 
-  if (!state.creds.registered) {
-    if (!pairingPhone) {
-      pairingPhone = await askPhone();
+    currentSock = sock;
+
+    sock.ev.on("creds.update", saveCreds);
+
+    if (!state.creds.registered) {
+      if (!pairingPhone) {
+        pairingPhone = await askPhone();
+      }
+
+      if (!/^\d{8,15}$/.test(pairingPhone)) {
+        throw new Error("Número inválido. Incluye el código de país.");
+      }
+
+      const code = await sock.requestPairingCode(pairingPhone);
+
+      console.log("\n╔════════════════════════════╗");
+      console.log("║   DIEGO BRANDO - CONEXIÓN  ║");
+      console.log("╚════════════════════════════╝");
+      console.log("\nCÓDIGO: " + code);
+      console.log("\nIntroduce el código en WhatsApp.");
     }
 
-    if (!/^\d{8,15}$/.test(pairingPhone)) {
-      throw new Error("Número inválido. Usa código de país y número.");
-    }
+    sock.ev.on("connection.update", async update => {
+      const { connection, lastDisconnect } = update;
 
-    const code = await sock.requestPairingCode(pairingPhone);
+      if (connection === "open") {
+        console.log("\n╔══════════════════════════╗");
+        console.log("║   DIEGO BRANDO ONLINE    ║");
+        console.log("╚══════════════════════════╝");
+        console.log("Sistema de comandos conectado.");
+        console.log("Prefijos universales activos.");
+        console.log("Bienvenidas y despedidas conectadas.");
+      }
 
-    console.log("\n╔══════════════════════════╗");
-    console.log("║   CÓDIGO DE VINCULACIÓN  ║");
-    console.log("╚══════════════════════════╝");
-    console.log("\nCÓDIGO: " + code);
-    console.log("\nIntroduce este código en WhatsApp.");
+      if (connection === "close") {
+        const code = lastDisconnect?.error?.output?.statusCode;
+
+        currentSock = null;
+
+        if (code === DisconnectReason.loggedOut) {
+          console.log("Sesión cerrada. Necesitas vincular nuevamente.");
+          return;
+        }
+
+        console.log("Conexión perdida. Preparando reconexión...");
+
+        if (!reconnectTimer) {
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            startBot().catch(error => {
+              console.error("[RECONEXIÓN]", error);
+            });
+          }, 3000);
+        }
+      }
+    });
+
+    sock.ev.on("messages.upsert", async ({ messages }) => {
+      for (const msg of messages || []) {
+        await handleMessage(sock, msg, commands, {
+          hasPremium
+        });
+      }
+    });
+
+    sock.ev.on("group-participants.update", async update => {
+      await handleGroupParticipantsUpdate(sock, update);
+    });
+
+    console.log("Iniciando sistema Diego Brando...");
+
+  } finally {
+    isStarting = false;
   }
-
-  sock.ev.on("connection.update", async (update) => {
-    const { connection, lastDisconnect } = update;
-
-    if (connection === "open") {
-      reconnecting = false;
-
-      console.log("╔══════════════════════════╗");
-      console.log("║   DIEGO BRANDO ONLINE    ║");
-      console.log("╚══════════════════════════╝");
-      console.log("Sistema de comandos conectado.");
-    }
-
-    if (connection === "close") {
-      const code = lastDisconnect?.error?.output?.statusCode;
-
-      if (code !== DisconnectReason.loggedOut && !reconnecting) {
-        reconnecting = true;
-        console.log("Conexión perdida. Reconectando...");
-
-        setTimeout(() => {
-          startBot().catch(console.error);
-        }, 3000);
-      } else if (code === DisconnectReason.loggedOut) {
-        console.log("Sesión cerrada. Requiere nueva vinculación.");
-      }
-    }
-  });
-
-  sock.ev.on("messages.upsert", async ({ messages }) => {
-    for (const msg of messages) {
-      try {
-        if (!msg.message || msg.key.fromMe) continue;
-
-        const from = msg.key.remoteJid;
-
-        if (!from || from === "status@broadcast") continue;
-
-        const text = getText(msg).trim();
-
-        if (!text.startsWith(PREFIX)) continue;
-
-        const parts = text.slice(PREFIX.length).trim().split(/\s+/);
-        const commandName = (parts.shift() || "").toLowerCase();
-        const args = parts;
-
-        if (!commandName) continue;
-
-        console.log(`[COMANDO] ${commandName} | ${from}`);
-
-        const command = commands.getCommand(commandName);
-
-        if (!command || typeof command.execute !== "function") {
-          await sock.sendMessage(from, {
-            text: `⚠️ El comando .${commandName} no existe.`
-          });
-          continue;
-        }
-
-        if (command.premium && !hasPremium(msg)) {
-          await sock.sendMessage(from, {
-            text: "♛ Este comando es exclusivo para usuarios Premium.\n\nUsa .premium para consultar tu estado."
-          });
-          continue;
-        }
-
-        await command.execute(sock, msg, args);
-
-      } catch (error) {
-        console.error("[ERROR DE COMANDO]", error);
-
-        await sock.sendMessage(msg.key.remoteJid, {
-          text: "❌ Ocurrió un error al ejecutar el comando."
-        }).catch(() => {});
-      }
-    }
-  });
-
-  console.log("Iniciando sistema Diego Brando...");
 }
 
 startBot().catch(error => {
   console.error("Error al iniciar el bot:", error);
+  process.exitCode = 1;
 });
+          
