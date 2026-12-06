@@ -4,150 +4,138 @@ const path = require("path");
 const crypto = require("crypto");
 
 const OWNER_ABSOLUTO = "5493764672185";
+const DB_PATH = path.join(__dirname, "../premium.json");
 
-const DB = path.join(__dirname, "../premium.json");
-
-function loadDB() {
-  if (!fs.existsSync(DB)) {
-    fs.writeFileSync(DB, JSON.stringify({
+function getDatabase() {
+  if (!fs.existsSync(DB_PATH)) {
+    fs.writeFileSync(DB_PATH, JSON.stringify({
       tokens: {},
       users: {}
     }, null, 2));
   }
 
-  return JSON.parse(fs.readFileSync(DB, "utf8"));
+  const db = JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+  db.tokens ||= {};
+  db.users ||= {};
+  return db;
 }
 
-function saveDB(data) {
-  fs.writeFileSync(DB, JSON.stringify(data, null, 2));
+function saveDatabase(db) {
+  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2));
 }
 
 function senderNumber(msg) {
-  const sender = msg.key.participant || msg.key.remoteJid;
-  return sender.split("@")[0].replace(/\D/g, "");
+  const sender = msg.key.participant || msg.key.remoteJid || "";
+  return sender.split("@")[0].split(":")[0].replace(/\D/g, "");
+}
+
+function isOwner(msg) {
+  return senderNumber(msg) === OWNER_ABSOLUTO;
+}
+
+function isPremium(msg) {
+  const db = getDatabase();
+  const number = senderNumber(msg);
+  const expiration = db.users[number];
+
+  if (!expiration) return false;
+
+  if (Date.now() > expiration) {
+    delete db.users[number];
+    saveDatabase(db);
+    return false;
+  }
+
+  return true;
 }
 
 module.exports = {
   generartoken: {
-    description: "Genera un token Premium",
-    category: "owner",
+    description: "Genera un token premium",
+    category: "premium",
     premium: false,
-
     execute: async (sock, msg, args) => {
-      if (senderNumber(msg) !== OWNER_ABSOLUTO) {
+      if (!isOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
           text: "⛔ Solo el owner absoluto puede generar tokens."
         });
       }
 
-      const days = Math.max(1, Math.min(365, Number(args[0]) || 30));
-      const token = crypto.randomBytes(6).toString("hex").toUpperCase();
+      const days = Number(args[0] || 30);
 
-      const db = loadDB();
+      if (!Number.isInteger(days) || days < 1 || days > 365) {
+        return sock.sendMessage(msg.key.remoteJid, {
+          text: "Uso: .generartoken 30\nMáximo: 365 días."
+        });
+      }
+
+      const token = crypto.randomBytes(6).toString("hex").toUpperCase();
+      const db = getDatabase();
 
       db.tokens[token] = {
         days,
-        createdAt: Date.now(),
-        used: false
+        createdAt: Date.now()
       };
 
-      saveDB(db);
+      saveDatabase(db);
 
-      await sock.sendMessage(msg.key.remoteJid, {
-        text:
-`╔══════════════════════════╗
-║     ♛ DIEGO BRANDO ♛     ║
-╚══════════════════════════╝
-
-✦ TOKEN PREMIUM GENERADO
-
-Código: ${token}
-Duración: ${days} días
-
-Canjéalo con:
-.token ${token}
-
-「 THE WORLD 」`
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: `♛ TOKEN PREMIUM ♛\n\nCódigo: ${token}\nDuración: ${days} días\n\nCanjéalo con .token ${token}`
       });
     }
   },
 
   token: {
-    description: "Canjea un token Premium",
+    description: "Canjea un token premium",
     category: "premium",
     premium: false,
-
     execute: async (sock, msg, args) => {
       const code = (args[0] || "").toUpperCase();
+      const db = getDatabase();
 
-      if (!code) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .token CODIGO"
-        });
-      }
-
-      const db = loadDB();
-      const data = db.tokens[code];
-
-      if (!data || data.used) {
+      if (!code || !db.tokens[code]) {
         return sock.sendMessage(msg.key.remoteJid, {
           text: "❌ Token inválido o ya utilizado."
         });
       }
 
-      const user = senderNumber(msg);
+      const number = senderNumber(msg);
+      const days = db.tokens[code].days;
 
-      db.users[user] = {
-        expiresAt: Date.now() + data.days * 86400000
-      };
+      db.users[number] = Date.now() + days * 86400000;
+      delete db.tokens[code];
 
-      data.used = true;
-      data.redeemedBy = user;
-      data.redeemedAt = Date.now();
+      saveDatabase(db);
 
-      saveDB(db);
-
-      await sock.sendMessage(msg.key.remoteJid, {
-        text:
-`♛ PREMIUM ACTIVADO ♛
-
-Usuario: ${user}
-Duración: ${data.days} días
-
-「 DIEGO BRANDO 」`
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: `♛ PREMIUM ACTIVADO ♛\n\nDuración: ${days} días.`
       });
     }
   },
 
   premium: {
-    description: "Consulta el estado Premium",
+    description: "Consulta tu estado premium",
     category: "premium",
     premium: false,
-
     execute: async (sock, msg) => {
-      const db = loadDB();
-      const user = senderNumber(msg);
-      const data = db.users[user];
+      const active = isPremium(msg);
 
-      const active = data && data.expiresAt > Date.now();
-
-      await sock.sendMessage(msg.key.remoteJid, {
+      return sock.sendMessage(msg.key.remoteJid, {
         text: active
-          ? `♛ PREMIUM ACTIVO\nVence: ${new Date(data.expiresAt).toLocaleString()}`
-          : "No tienes Premium activo."
+          ? "♛ Tu cuenta tiene Premium activo."
+          : "Tu cuenta no tiene Premium activo."
       });
     }
   },
 
   delpremium: {
-    description: "Retira el Premium",
-    category: "owner",
+    description: "Retira el premium de un usuario",
+    category: "premium",
     premium: false,
-
     execute: async (sock, msg, args) => {
-      if (senderNumber(msg) !== OWNER_ABSOLUTO) {
+      if (!isOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "⛔ Solo el owner absoluto puede usarlo."
+          text: "⛔ Solo el owner absoluto puede usar este comando."
         });
       }
 
@@ -155,54 +143,42 @@ Duración: ${data.days} días
 
       if (!target) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .delpremium NUMERO"
+          text: "Uso: .delpremium 549XXXXXXXXX"
         });
       }
 
-      const db = loadDB();
-
-      if (!db.users[target]) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "Ese usuario no tiene registro Premium."
-        });
-      }
-
+      const db = getDatabase();
       delete db.users[target];
-      saveDB(db);
+      saveDatabase(db);
 
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: `Premium retirado de ${target}.`
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: `Se retiró el Premium de ${target}.`
       });
     }
   },
 
   listpremium: {
-    description: "Lista usuarios Premium",
-    category: "owner",
+    description: "Lista usuarios premium",
+    category: "premium",
     premium: false,
-
     execute: async (sock, msg) => {
-      if (senderNumber(msg) !== OWNER_ABSOLUTO) {
+      if (!isOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "⛔ Acceso exclusivo del owner absoluto."
+          text: "⛔ Solo el owner absoluto puede usar este comando."
         });
       }
 
-      const db = loadDB();
-
+      const db = getDatabase();
       const users = Object.entries(db.users)
-        .filter(([_, data]) => data.expiresAt > Date.now());
+        .filter(([_, expiration]) => expiration > Date.now());
 
-      const list = users.length
-        ? users.map(([number, data]) =>
-            `${number} — vence ${new Date(data.expiresAt).toLocaleDateString()}`
-          ).join("\n")
-        : "No hay usuarios Premium activos.";
+      const list = users.map(([number, expiration], i) =>
+        `${i + 1}. ${number} - ${new Date(expiration).toLocaleDateString()}`
+      );
 
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: `♛ LISTA PREMIUM\n\n${list}`
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: `♛ USUARIOS PREMIUM ♛\n\n${list.join("\n") || "No hay usuarios premium."}`
       });
     }
   }
 };
-        
