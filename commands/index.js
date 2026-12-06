@@ -6,6 +6,7 @@ const groups = require("./groups");
 const tools = require("./tools");
 const fun = require("./fun");
 const anime = require("./anime");
+const welcome = require("./welcome");
 
 const { isAbsoluteOwner } = ownerModule;
 
@@ -35,6 +36,7 @@ const commands = {
   ...tools,
   ...fun,
   ...anime,
+  ...welcome,
 
   serbot: {
     description: "Vincula un sub-bot",
@@ -141,4 +143,3 @@ module.exports = {
   getAllCommands,
   getCommandsByCategory
 };
-                                               
