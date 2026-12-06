@@ -1,21 +1,45 @@
 
+const jokes = [
+  "¿Qué hace una abeja en el gimnasio? ¡Zum-ba!",
+  "¿Qué le dijo un techo a otro? Techo de menos.",
+  "¿Qué hace una computadora cuando tiene frío? Cierra Windows.",
+  "¿Cuál es el colmo de un jardinero? Que siempre lo dejen plantado."
+];
+
+const facts = [
+  "Los pulpos tienen tres corazones.",
+  "La miel puede conservarse durante muchísimo tiempo.",
+  "Los tiburones existen desde antes que los árboles.",
+  "Los flamencos pueden descansar sobre una sola pata."
+];
+
+const riddles = [
+  {
+    question: "Tengo agujas y no sé coser. ¿Qué soy?",
+    answer: "El reloj."
+  },
+  {
+    question: "Cuanto más quitas, más grande se vuelve. ¿Qué es?",
+    answer: "Un agujero."
+  },
+  {
+    question: "Tiene dientes y no come. ¿Qué es?",
+    answer: "El peine."
+  }
+];
+
+function random(array) {
+  return array[Math.floor(Math.random() * array.length)];
+}
+
 module.exports = {
   joke: {
     description: "Cuenta un chiste",
     category: "fun",
     premium: false,
     execute: async (sock, msg) => {
-      const jokes = [
-        "¿Qué hace una abeja en el gimnasio? ¡Zum-ba!",
-        "¿Qué le dice un techo a otro? Techo de menos.",
-        "¿Cuál es el café más peligroso? El ex-preso.",
-        "¿Qué hace una computadora en el mar? Navega."
-      ];
-
-      const joke = jokes[Math.floor(Math.random() * jokes.length)];
-
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `♛ DIEGO BRANDO ♛\n\n${joke}`
+        text: `♛ CHISTE ♛\n\n${random(jokes)}`
       });
     }
   },
@@ -25,39 +49,29 @@ module.exports = {
     category: "fun",
     premium: false,
     execute: async (sock, msg) => {
-      const facts = [
-        "Los pulpos tienen tres corazones.",
-        "La miel puede conservarse durante muchísimo tiempo.",
-        "Los tiburones existen desde antes que los árboles.",
-        "Los flamencos nacen con plumas grises.",
-        "Los koalas tienen huellas dactilares."
-      ];
-
-      const fact = facts[Math.floor(Math.random() * facts.length)];
-
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `✦ DATO CURIOSO ✦\n\n${fact}`
+        text: `♛ DATO CURIOSO ♛\n\n${random(facts)}`
       });
     }
   },
 
   love: {
-    description: "Calcula compatibilidad ficticia",
+    description: "Calcula un porcentaje de amistad",
     category: "fun",
     premium: false,
     execute: async (sock, msg, args) => {
-      const names = args.join(" ");
+      const name = args.join(" ");
 
-      if (!names) {
+      if (!name) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .love Nombre1 y Nombre2"
+          text: "Uso: .love nombre"
         });
       }
 
       const percentage = Math.floor(Math.random() * 101);
 
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `♡ LOVE CALCULATOR ♡\n\n${names}\nCompatibilidad ficticia: ${percentage}%`
+        text: `♛ MEDIDOR ♛\n\n${name}: ${percentage}%`
       });
     }
   },
@@ -67,67 +81,56 @@ module.exports = {
     category: "fun",
     premium: false,
     execute: async (sock, msg, args) => {
-      const names = args.join(" ");
-
-      if (!names) {
+      if (args.length < 2) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .ship Nombre1 y Nombre2"
+          text: "Uso: .ship nombre1 nombre2"
         });
       }
 
       const percentage = Math.floor(Math.random() * 101);
 
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `♡ SHIP GENERATOR ♡\n\nPareja: ${names}\nPorcentaje: ${percentage}%`
+        text: `♛ SHIP ♛\n\n${args[0]} ❤ ${args[1]}\nCompatibilidad ficticia: ${percentage}%`
       });
     }
   },
 
   "8ball": {
-    description: "Bola mágica",
+    description: "Responde una pregunta al azar",
     category: "fun",
     premium: false,
     execute: async (sock, msg, args) => {
       if (!args.length) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "Haz una pregunta. Ejemplo: .8ball ¿Ganaremos?"
+          text: "Uso: .8ball tu pregunta"
         });
       }
 
       const answers = [
-        "Sí, definitivamente.",
-        "Es muy probable.",
-        "No cuentes con ello.",
-        "El futuro es incierto.",
-        "Las señales apuntan al sí.",
-        "Inténtalo más tarde."
+        "Sí.",
+        "No.",
+        "Es posible.",
+        "No puedo asegurarlo.",
+        "Quizás más adelante.",
+        "Definitivamente."
       ];
 
-      const answer = answers[Math.floor(Math.random() * answers.length)];
-
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `🔮 THE WORLD ORACLE\n\n${answer}`
+        text: `♛ ORÁCULO ♛\n\n${random(answers)}`
       });
     }
   },
 
   riddle: {
-    description: "Adivinanza",
+    description: "Presenta una adivinanza",
     category: "fun",
     premium: false,
     execute: async (sock, msg) => {
-      const riddles = [
-        ["Tiene agujas y no cose. ¿Qué es?", "El reloj."],
-        ["Cuanto más le quitas, más grande se vuelve. ¿Qué es?", "Un agujero."],
-        ["Tiene dientes y no come. ¿Qué es?", "El peine."]
-      ];
-
-      const selected = riddles[Math.floor(Math.random() * riddles.length)];
+      const riddle = random(riddles);
 
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `♟ ADIVINANZA ♟\n\n${selected[0]}\n\nRespuesta: ${selected[1]}`
+        text: `♛ ADIVINANZA ♛\n\n${riddle.question}\n\nRespuesta: ${riddle.answer}`
       });
     }
   }
 };
-        
