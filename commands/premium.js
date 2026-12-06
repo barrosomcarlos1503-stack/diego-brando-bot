@@ -1,32 +1,52 @@
-
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { isAbsoluteOwner } = require("./owner");
 
 const DB_PATH = path.join(__dirname, "../premium.json");
+const TOKEN_LIFETIME = 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
 
 function getDatabase() {
   if (!fs.existsSync(DB_PATH)) {
     fs.writeFileSync(
       DB_PATH,
-      JSON.stringify({ tokens: {}, users: {} }, null, 2)
+      JSON.stringify({ tokens: {}, users: {} }, null, 2),
+      "utf8"
     );
   }
 
   const db = JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
-  db.tokens ||= {};
-  db.users ||= {};
+
+  if (!db || typeof db !== "object" || Array.isArray(db)) {
+    throw new Error("La base de datos Premium no es válida.");
+  }
+
+  if (!db.tokens || typeof db.tokens !== "object") {
+    db.tokens = {};
+  }
+
+  if (!db.users || typeof db.users !== "object") {
+    db.users = {};
+  }
 
   return db;
 }
 
 function saveDatabase(db) {
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2));
+  const temporaryPath = `${DB_PATH}.tmp`;
+
+  fs.writeFileSync(
+    temporaryPath,
+    JSON.stringify(db, null, 2),
+    "utf8"
+  );
+
+  fs.renameSync(temporaryPath, DB_PATH);
 }
 
 function senderNumber(msg) {
-  const key = msg.key || {};
+  const key = msg?.key || {};
 
   const candidates = [
     key.participantAlt,
@@ -37,11 +57,14 @@ function senderNumber(msg) {
 
   for (const jid of candidates) {
     if (
-      jid &&
+      typeof jid === "string" &&
       (jid.endsWith("@s.whatsapp.net") ||
        jid.endsWith("@c.us"))
     ) {
-      return jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+      return jid
+        .split("@")[0]
+        .split(":")[0]
+        .replace(/\D/g, "");
     }
   }
 
@@ -49,175 +72,333 @@ function senderNumber(msg) {
 }
 
 function isPremiumNumber(number) {
+  if (!number) return false;
+
   const db = getDatabase();
-  const expiration = db.users[number];
+  const expiration = Number(db.users[number]);
 
-  if (!expiration) return false;
+  if (!Number.isFinite(expiration) || expiration <= Date.now()) {
+    if (Object.prototype.hasOwnProperty.call(db.users, number)) {
+      delete db.users[number];
+      saveDatabase(db);
+    }
 
-  if (expiration <= Date.now()) {
-    delete db.users[number];
-    saveDatabase(db);
     return false;
   }
 
   return true;
 }
 
+function getTokenExpiration(tokenData) {
+  if (!tokenData || typeof tokenData !== "object") {
+    return 0;
+  }
+
+  if (Number.isFinite(Number(tokenData.expiresAt))) {
+    return Number(tokenData.expiresAt);
+  }
+
+  if (Number.isFinite(Number(tokenData.createdAt))) {
+    return Number(tokenData.createdAt) + TOKEN_LIFETIME;
+  }
+
+  return 0;
+}
+
+async function reply(sock, msg, text) {
+  return sock.sendMessage(
+    msg.key.remoteJid,
+    { text },
+    { quoted: msg }
+  );
+}
+
 module.exports = {
   generartoken: {
-    description: "Genera un token premium",
+    description: "Genera un token Premium",
     category: "premium",
     premium: false,
 
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "⛔ Solo el owner absoluto puede generar tokens."
-        });
+        return reply(
+          sock,
+          msg,
+          "⛔ Solo el owner absoluto puede generar tokens."
+        );
       }
 
       const days = Number(args[0] || 30);
 
       if (!Number.isInteger(days) || days < 1 || days > 365) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .generartoken 30\nMáximo: 365 días."
-        });
+        return reply(
+          sock,
+          msg,
+          "Uso: .generartoken 30\nDuración permitida: 1 a 365 días."
+        );
       }
 
-      const token = crypto.randomBytes(6).toString("hex").toUpperCase();
-      const db = getDatabase();
+      try {
+        const db = getDatabase();
+        let token;
 
-      db.tokens[token] = {
-        days,
-        createdAt: Date.now()
-      };
+        do {
+          token = crypto.randomBytes(8).toString("hex").toUpperCase();
+        } while (db.tokens[token]);
 
-      saveDatabase(db);
+        const now = Date.now();
 
-      return sock.sendMessage(msg.key.remoteJid, {
-        text:
-          `♛ TOKEN PREMIUM ♛\n\n` +
-          `Código: ${token}\n` +
-          `Duración: ${days} días\n\n` +
-          `Canjéalo con .token ${token}`
-      });
+        db.tokens[token] = {
+          days,
+          createdAt: now,
+          expiresAt: now + TOKEN_LIFETIME
+        };
+
+        saveDatabase(db);
+
+        return reply(
+          sock,
+          msg,
+          [
+            "♛ TOKEN PREMIUM ♛",
+            "",
+            `Código: ${token}`,
+            `Duración Premium: ${days} días`,
+            "Validez del código: 24 horas",
+            "",
+            `Canje: .token ${token}`,
+            "",
+            "♛ DIEGO BRANDO ♛"
+          ].join("\n")
+        );
+      } catch (error) {
+        console.error("[PREMIUM TOKEN]", error);
+
+        return reply(sock, msg, "❌ No se pudo generar el token.");
+      }
     }
   },
 
   token: {
-    description: "Canjea un token premium",
+    description: "Canjea un token Premium",
     category: "premium",
     premium: false,
 
     execute: async (sock, msg, args) => {
-      const code = (args[0] || "").trim().toUpperCase();
+      const code = String(args[0] || "").trim().toUpperCase();
       const number = senderNumber(msg);
 
       if (!number) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "No pude identificar tu número de WhatsApp."
-        });
+        return reply(
+          sock,
+          msg,
+          "No pude identificar tu número de WhatsApp."
+        );
       }
 
-      const db = getDatabase();
-
-      if (!code || !db.tokens[code]) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "❌ Token inválido o ya utilizado."
-        });
+      if (!/^[A-F0-9]{16}$/.test(code)) {
+        return reply(sock, msg, "❌ Token inválido o ya utilizado.");
       }
 
-      const days = db.tokens[code].days;
-      const currentExpiration = Math.max(
-        Date.now(),
-        Number(db.users[number]) || 0
-      );
+      try {
+        const db = getDatabase();
+        const tokenData = db.tokens[code];
 
-      db.users[number] = currentExpiration + days * 86400000;
+        if (!tokenData) {
+          return reply(
+            sock,
+            msg,
+            "❌ Token inválido o ya utilizado."
+          );
+        }
 
-      delete db.tokens[code];
-      saveDatabase(db);
+        const expiresAt = getTokenExpiration(tokenData);
 
-      return sock.sendMessage(msg.key.remoteJid, {
-        text: `♛ PREMIUM ACTIVADO ♛\n\nDuración añadida: ${days} días.`
-      });
+        if (!expiresAt || expiresAt <= Date.now()) {
+          delete db.tokens[code];
+          saveDatabase(db);
+
+          return reply(
+            sock,
+            msg,
+            "⌛ Este token ha caducado. Solicita uno nuevo."
+          );
+        }
+
+        const days = Number(tokenData.days);
+
+        if (!Number.isInteger(days) || days < 1 || days > 365) {
+          delete db.tokens[code];
+          saveDatabase(db);
+
+          return reply(sock, msg, "❌ Este token no es válido.");
+        }
+
+        const currentExpiration = Math.max(
+          Date.now(),
+          Number(db.users[number]) || 0
+        );
+
+        db.users[number] = currentExpiration + days * DAY;
+
+        // Un token solo puede utilizarse una vez.
+        delete db.tokens[code];
+
+        saveDatabase(db);
+
+        return reply(
+          sock,
+          msg,
+          [
+            "♛ PREMIUM ACTIVADO ♛",
+            "",
+            `Usuario: ${number}`,
+            `Días añadidos: ${days}`,
+            `Vence: ${new Date(db.users[number]).toLocaleDateString()}`,
+            "",
+            "¡Gracias por utilizar Diego Brando!"
+          ].join("\n")
+        );
+      } catch (error) {
+        console.error("[PREMIUM REDEEM]", error);
+
+        return reply(sock, msg, "❌ No se pudo canjear el token.");
+      }
     }
   },
 
   premium: {
-    description: "Consulta tu estado premium",
+    description: "Consulta tu estado Premium",
     category: "premium",
     premium: false,
 
     execute: async (sock, msg) => {
       const number = senderNumber(msg);
-      const active = number && isPremiumNumber(number);
 
-      return sock.sendMessage(msg.key.remoteJid, {
-        text: active
-          ? "♛ Tu cuenta tiene Premium activo."
-          : "Tu cuenta no tiene Premium activo."
-      });
+      if (!number) {
+        return reply(sock, msg, "No pude identificar tu número.");
+      }
+
+      try {
+        const db = getDatabase();
+        const expiration = Number(db.users[number]);
+
+        if (!Number.isFinite(expiration) || expiration <= Date.now()) {
+          if (db.users[number]) {
+            delete db.users[number];
+            saveDatabase(db);
+          }
+
+          return reply(sock, msg, "Tu cuenta no tiene Premium activo.");
+        }
+
+        return reply(
+          sock,
+          msg,
+          [
+            "♛ ESTADO PREMIUM ♛",
+            "",
+            "Estado: ACTIVO",
+            `Vence: ${new Date(expiration).toLocaleString()}`,
+            "",
+            "♛ DIEGO BRANDO ♛"
+          ].join("\n")
+        );
+      } catch (error) {
+        console.error("[PREMIUM STATUS]", error);
+
+        return reply(sock, msg, "❌ No se pudo consultar tu estado.");
+      }
     }
   },
 
   delpremium: {
-    description: "Retira el premium de un usuario",
+    description: "Retira el Premium de un usuario",
     category: "premium",
     premium: false,
 
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "⛔ Solo el owner absoluto puede usar este comando."
-        });
+        return reply(
+          sock,
+          msg,
+          "⛔ Solo el owner absoluto puede retirar Premium."
+        );
       }
 
-      const target = (args[0] || "").replace(/\D/g, "");
+      const target = String(args[0] || "").replace(/\D/g, "");
 
-      if (!target) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .delpremium 549XXXXXXXXX"
-        });
+      if (target.length < 8 || target.length > 15) {
+        return reply(
+          sock,
+          msg,
+          "Uso: .delpremium 549XXXXXXXXX"
+        );
       }
 
-      const db = getDatabase();
+      try {
+        const db = getDatabase();
 
-      delete db.users[target];
-      saveDatabase(db);
+        if (!db.users[target]) {
+          return reply(sock, msg, "Ese usuario no tiene Premium registrado.");
+        }
 
-      return sock.sendMessage(msg.key.remoteJid, {
-        text: `Se retiró el Premium de ${target}.`
-      });
+        delete db.users[target];
+        saveDatabase(db);
+
+        return reply(sock, msg, `Se retiró el Premium de ${target}.`);
+      } catch (error) {
+        console.error("[PREMIUM DELETE]", error);
+
+        return reply(sock, msg, "❌ No se pudo retirar el Premium.");
+      }
     }
   },
 
   listpremium: {
-    description: "Lista usuarios premium",
+    description: "Lista usuarios Premium",
     category: "premium",
     premium: false,
 
     execute: async (sock, msg) => {
       if (!isAbsoluteOwner(msg)) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "⛔ Solo el owner absoluto puede usar este comando."
-        });
+        return reply(
+          sock,
+          msg,
+          "⛔ Solo el owner absoluto puede consultar esta lista."
+        );
       }
 
-      const db = getDatabase();
+      try {
+        const db = getDatabase();
+        const now = Date.now();
 
-      const users = Object.entries(db.users)
-        .filter(([_, expiration]) => expiration > Date.now());
+        const users = Object.entries(db.users)
+          .filter(([_, expiration]) =>
+            Number.isFinite(Number(expiration)) &&
+            Number(expiration) > now
+          );
 
-      const list = users.map(([number, expiration], i) =>
-        `${i + 1}. ${number} - ${new Date(expiration).toLocaleDateString()}`
-      );
+        const lines = users.map(([number, expiration], index) =>
+          `${index + 1}. ${number} — ${new Date(Number(expiration)).toLocaleDateString()}`
+        );
 
-      return sock.sendMessage(msg.key.remoteJid, {
-        text:
-          `♛ USUARIOS PREMIUM ♛\n\n` +
-          (list.join("\n") || "No hay usuarios premium.")
-      });
+        return reply(
+          sock,
+          msg,
+          [
+            "♛ USUARIOS PREMIUM ♛",
+            "",
+            `Total: ${users.length}`,
+            "",
+            lines.join("\n") || "No hay usuarios Premium activos."
+          ].join("\n")
+        );
+      } catch (error) {
+        console.error("[PREMIUM LIST]", error);
+
+        return reply(sock, msg, "❌ No se pudo obtener la lista Premium.");
+      }
     }
   }
 };
