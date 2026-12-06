@@ -1,94 +1,113 @@
 
-const fs = require("fs");
-const path = require("path");
+const {
+  getGroupSettings,
+  updateGroupSettings
+} = require("../lib/groupSettings");
 
-const SETTINGS_PATH = path.join(__dirname, "../database/groupSettings.json");
+function getSenderInfo(msg) {
+  const key = msg?.key || {};
 
-function loadSettings() {
-  const dir = path.dirname(SETTINGS_PATH);
+  const candidates = [
+    key.participantAlt,
+    key.participant
+  ].filter(value => typeof value === "string" && value);
 
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
+  const jid = candidates.find(value =>
+    value.endsWith("@s.whatsapp.net") ||
+    value.endsWith("@c.us")
+  ) || candidates[0] || "";
 
-  if (!fs.existsSync(SETTINGS_PATH)) {
-    fs.writeFileSync(SETTINGS_PATH, JSON.stringify({}, null, 2));
-  }
+  const phone = jid
+    .split("@")[0]
+    .split(":")[0]
+    .replace(/\D/g, "");
 
+  return { jid, phone, candidates };
+}
+
+function normalizeJid(value) {
+  if (typeof value !== "string") return "";
+
+  return value
+    .split(":")[0]
+    .toLowerCase();
+}
+
+function getParticipantNumbers(participant) {
+  const values = [
+    participant?.id,
+    participant?.jid,
+    participant?.phoneNumber,
+    participant?.lid
+  ];
+
+  return values
+    .filter(value => typeof value === "string" && value)
+    .map(value => {
+      const normalized = normalizeJid(value);
+
+      return {
+        jid: normalized,
+        number: normalized
+          .split("@")[0]
+          .replace(/\D/g, "")
+      };
+    });
+}
+
+async function isAdmin(sock, msg) {
   try {
-    return JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8"));
-  } catch {
-    return {};
-  }
-}
+    const groupId = msg.key.remoteJid;
 
-function saveSettings(settings) {
-  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2));
-}
+    if (!groupId?.endsWith("@g.us")) return false;
 
-function getGroupSettings(groupId) {
-  const settings = loadSettings();
-  return settings[groupId] || {
-    welcome: {
-      enabled: false,
-      message: "¡Bienvenido/a @user al grupo *@group*! Esperamos que disfrutes tu estancia."
-    },
-    bye: {
-      enabled: false,
-      message: "¡Hasta luego @user! Gracias por formar parte de *@group*."
-    }
-  };
-}
+    const metadata = await sock.groupMetadata(groupId);
+    const sender = getSenderInfo(msg);
 
-function updateGroupSettings(groupId, data) {
-  const settings = loadSettings();
-  settings[groupId] = {
-    ...getGroupSettings(groupId),
-    ...data
-  };
-  saveSettings(settings);
-}
+    if (!sender.jid && !sender.phone) return false;
 
-function getSender(msg) {
-  return (
-    msg.key.participant ||
-    msg.key.remoteJid ||
-    ""
-  ).split("@")[0].split(":")[0];
-}
+    return metadata.participants.some(participant => {
+      if (
+        participant.admin !== "admin" &&
+        participant.admin !== "superadmin"
+      ) {
+        return false;
+      }
 
-function isAdmin(sock, msg) {
-  return sock.groupMetadata(msg.key.remoteJid)
-    .then(metadata => {
-      const sender = getSender(msg);
-      const participant = metadata.participants.find(p =>
-        p.id.split("@")[0].split(":")[0] === sender
+      const ids = getParticipantNumbers(participant);
+
+      return ids.some(item =>
+        sender.candidates.some(candidate =>
+          normalizeJid(candidate) === item.jid
+        ) ||
+        (sender.phone && item.number === sender.phone)
       );
-      return Boolean(participant && (participant.admin === "admin" || participant.admin === "superadmin"));
-    })
-    .catch(() => false);
+    });
+
+  } catch (error) {
+    console.error("[WELCOME ADMIN]", error);
+    return false;
+  }
 }
 
 function formatMessage(message, user, group) {
-  return message
+  return String(message || "")
     .replace(/@user/g, `@${user}`)
-    .replace(/@group/g, group);
+    .replace(/@group/g, group || "este grupo");
 }
 
 async function executeWelcome(sock, msg, args, command) {
   const groupId = msg.key.remoteJid;
 
-  if (!groupId.endsWith("@g.us")) {
+  if (!groupId?.endsWith("@g.us")) {
     return sock.sendMessage(groupId, {
       text: "Este comando solo funciona en grupos."
     }, { quoted: msg });
   }
 
-  const admin = await isAdmin(sock, msg);
-
-  if (!admin) {
+  if (!(await isAdmin(sock, msg))) {
     return sock.sendMessage(groupId, {
-      text: "Solo los administradores del grupo pueden usar este comando."
+      text: "Solo los administradores del grupo pueden utilizar este comando."
     }, { quoted: msg });
   }
 
@@ -96,18 +115,25 @@ async function executeWelcome(sock, msg, args, command) {
   const text = args.join(" ").trim();
 
   if (command === "setwelcome") {
-    settings.welcome.enabled = true;
-    if (text) settings.welcome.message = text;
-    updateGroupSettings(groupId, { welcome: settings.welcome });
+    updateGroupSettings(groupId, "welcome", {
+      enabled: true,
+      ...(text ? { message: text } : {})
+    });
+
+    const updated = getGroupSettings(groupId);
 
     return sock.sendMessage(groupId, {
-      text: `✅ Bienvenida activada.\n\nMensaje: ${settings.welcome.message}\n\nVariables: @user y @group`
+      text:
+        `✅ Bienvenida activada.\n\n` +
+        `Mensaje: ${updated.welcome.message}\n\n` +
+        `Variables: @user y @group`
     }, { quoted: msg });
   }
 
   if (command === "delwelcome") {
-    settings.welcome.enabled = false;
-    updateGroupSettings(groupId, { welcome: settings.welcome });
+    updateGroupSettings(groupId, "welcome", {
+      enabled: false
+    });
 
     return sock.sendMessage(groupId, {
       text: "❌ Bienvenida desactivada."
@@ -116,23 +142,32 @@ async function executeWelcome(sock, msg, args, command) {
 
   if (command === "welcome") {
     return sock.sendMessage(groupId, {
-      text: `Bienvenida: ${settings.welcome.enabled ? "Activada" : "Desactivada"}\n\nMensaje: ${settings.welcome.message}`
+      text:
+        `Bienvenida: ${settings.welcome.enabled ? "Activada" : "Desactivada"}\n\n` +
+        `Mensaje: ${settings.welcome.message}`
     }, { quoted: msg });
   }
 
   if (command === "setbye") {
-    settings.bye.enabled = true;
-    if (text) settings.bye.message = text;
-    updateGroupSettings(groupId, { bye: settings.bye });
+    updateGroupSettings(groupId, "bye", {
+      enabled: true,
+      ...(text ? { message: text } : {})
+    });
+
+    const updated = getGroupSettings(groupId);
 
     return sock.sendMessage(groupId, {
-      text: `✅ Despedida activada.\n\nMensaje: ${settings.bye.message}\n\nVariables: @user y @group`
+      text:
+        `✅ Despedida activada.\n\n` +
+        `Mensaje: ${updated.bye.message}\n\n` +
+        `Variables: @user y @group`
     }, { quoted: msg });
   }
 
   if (command === "delbye") {
-    settings.bye.enabled = false;
-    updateGroupSettings(groupId, { bye: settings.bye });
+    updateGroupSettings(groupId, "bye", {
+      enabled: false
+    });
 
     return sock.sendMessage(groupId, {
       text: "❌ Despedida desactivada."
@@ -141,29 +176,97 @@ async function executeWelcome(sock, msg, args, command) {
 
   if (command === "bye") {
     return sock.sendMessage(groupId, {
-      text: `Despedida: ${settings.bye.enabled ? "Activada" : "Desactivada"}\n\nMensaje: ${settings.bye.message}`
+      text:
+        `Despedida: ${settings.bye.enabled ? "Activada" : "Desactivada"}\n\n` +
+        `Mensaje: ${settings.bye.message}`
     }, { quoted: msg });
   }
 
   if (command === "testwelcome" || command === "testbye") {
     const type = command === "testwelcome" ? "welcome" : "bye";
     const metadata = await sock.groupMetadata(groupId);
-    const user = getSender(msg);
+    const sender = getSenderInfo(msg);
+
+    if (!sender.phone || !sender.jid) {
+      return sock.sendMessage(groupId, {
+        text: "No pude identificar tu número para realizar la prueba."
+      }, { quoted: msg });
+    }
 
     return sock.sendMessage(groupId, {
-      text: formatMessage(settings[type].message, user, metadata.subject),
-      mentions: [`${user}@s.whatsapp.net`]
+      text: formatMessage(
+        settings[type].message,
+        sender.phone,
+        metadata.subject
+      ),
+      mentions: [sender.jid]
     }, { quoted: msg });
   }
 }
 
 module.exports = {
-  setwelcome: { description: "Activa y configura la bienvenida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "setwelcome") },
-  delwelcome: { description: "Desactiva la bienvenida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "delwelcome") },
-  welcome: { description: "Consulta la bienvenida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "welcome") },
-  setbye: { description: "Activa y configura la despedida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "setbye") },
-  delbye: { description: "Desactiva la despedida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "delbye") },
-  bye: { description: "Consulta la despedida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "bye") },
-  testwelcome: { description: "Prueba la bienvenida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "testwelcome") },
-  testbye: { description: "Prueba la despedida", category: "groups", execute: (sock, msg, args) => executeWelcome(sock, msg, args, "testbye") }
+  setwelcome: {
+    description: "Activa y configura la bienvenida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "setwelcome")
+  },
+
+  delwelcome: {
+    description: "Desactiva la bienvenida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "delwelcome")
+  },
+
+  welcome: {
+    description: "Consulta la bienvenida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "welcome")
+  },
+
+  setbye: {
+    description: "Activa y configura la despedida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "setbye")
+  },
+
+  delbye: {
+    description: "Desactiva la despedida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "delbye")
+  },
+
+  bye: {
+    description: "Consulta la despedida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "bye")
+  },
+
+  testwelcome: {
+    description: "Prueba la bienvenida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "testwelcome")
+  },
+
+  testbye: {
+    description: "Prueba la despedida",
+    category: "groups",
+    premium: false,
+    execute: (sock, msg, args) =>
+      executeWelcome(sock, msg, args, "testbye")
+  }
 };
+          
