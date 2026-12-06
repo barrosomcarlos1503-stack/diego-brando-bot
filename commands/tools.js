@@ -1,3 +1,4 @@
+
 function calculate(expression) {
   const tokens = expression.match(/\d+(?:\.\d+)?|[()+\-*/%]/g);
 
@@ -27,7 +28,7 @@ function calculate(expression) {
       const right = parseFactor();
 
       if ((operator === "/" || operator === "%") && right === 0) {
-        throw new Error("División por cero");
+        throw new Error("No se puede dividir entre cero");
       }
 
       if (operator === "*") value *= right;
@@ -74,35 +75,31 @@ function calculate(expression) {
 
 module.exports = {
   calc: {
-    description: "Calculadora básica",
+    description: "Calculadora",
     category: "tools",
     premium: false,
     execute: async (sock, msg, args) => {
       try {
-        const expression = args.join("");
-        if (!expression) throw new Error("Falta operación");
-
-        const result = calculate(expression);
+        const result = calculate(args.join(" "));
 
         await sock.sendMessage(msg.key.remoteJid, {
-          text: `♛ DIEGO BRANDO ♛\n\nResultado: ${result}`
+          text: `♛ RESULTADO ♛\n\n${result}`
         });
       } catch {
         await sock.sendMessage(msg.key.remoteJid, {
-          text: "❌ Operación no válida. Ejemplo: .calc 25*4"
+          text: "Operación inválida. Ejemplo: .calc 20+5*2"
         });
       }
     }
   },
 
   flip: {
-    description: "Lanza una moneda",
+    description: "Voltea una moneda",
     category: "tools",
     premium: false,
     execute: async (sock, msg) => {
-      const result = Math.random() < 0.5 ? "CARA" : "CRUZ";
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `🪙 Resultado: ${result}`
+        text: Math.random() < 0.5 ? "Cara" : "Cruz"
       });
     }
   },
@@ -112,21 +109,21 @@ module.exports = {
     category: "tools",
     premium: false,
     execute: async (sock, msg) => {
-      const result = Math.floor(Math.random() * 6) + 1;
+      const number = Math.floor(Math.random() * 6) + 1;
+
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `🎲 Resultado: ${result}`
+        text: `🎲 Resultado: ${number}`
       });
     }
   },
 
   coin: {
-    description: "Cara o cruz",
+    description: "Lanza una moneda",
     category: "tools",
     premium: false,
     execute: async (sock, msg) => {
-      const result = Math.random() < 0.5 ? "Cara" : "Cruz";
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `♛ DIEGO BRANDO ♛\n\n🪙 ${result}`
+        text: `🪙 ${Math.random() < 0.5 ? "Cara" : "Cruz"}`
       });
     }
   },
@@ -136,14 +133,8 @@ module.exports = {
     category: "tools",
     premium: false,
     execute: async (sock, msg, args) => {
-      const text = args.join(" ");
-      if (!text) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .say Hola"
-        });
-      }
       await sock.sendMessage(msg.key.remoteJid, {
-        text: text.slice(0, 1000)
+        text: args.join(" ") || "Escribe algo para repetir."
       });
     }
   },
@@ -154,6 +145,7 @@ module.exports = {
     premium: false,
     execute: async (sock, msg, args) => {
       const text = args.join(" ");
+
       await sock.sendMessage(msg.key.remoteJid, {
         text: `Caracteres: ${text.length}\nPalabras: ${text.trim() ? text.trim().split(/\s+/).length : 0}`
       });
@@ -166,6 +158,7 @@ module.exports = {
     premium: false,
     execute: async (sock, msg, args) => {
       const text = args.join(" ");
+
       await sock.sendMessage(msg.key.remoteJid, {
         text: [...text].reverse().join("")
       });
@@ -173,20 +166,22 @@ module.exports = {
   },
 
   choose: {
-    description: "Elige entre opciones",
+    description: "Elige una opción",
     category: "tools",
     premium: false,
     execute: async (sock, msg, args) => {
       const options = args.join(" ").split("|").map(x => x.trim()).filter(Boolean);
+
       if (options.length < 2) {
         return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .choose Pizza | Hamburguesa"
+          text: "Uso: .choose pizza | hamburguesa"
         });
       }
-      const selected = options[Math.floor(Math.random() * options.length)];
+
       await sock.sendMessage(msg.key.remoteJid, {
-        text: `♛ DIEGO BRANDO ELIGE ♛\n\n${selected}`
+        text: `♛ Mi elección: ${options[Math.floor(Math.random() * options.length)]}`
       });
     }
   }
 };
+      
