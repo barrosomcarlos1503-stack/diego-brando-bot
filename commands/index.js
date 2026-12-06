@@ -1,4 +1,3 @@
-
 const general = require("./general");
 const ownerModule = require("./owner");
 const premium = require("./premium");
@@ -9,6 +8,7 @@ const anime = require("./anime");
 const welcome = require("./welcome");
 
 const { isAbsoluteOwner } = ownerModule;
+const pairing = require("../lib/pairing");
 
 const owner = {
   addowner: ownerModule.addowner,
@@ -16,16 +16,60 @@ const owner = {
   owners: ownerModule.owners
 };
 
-const pairing = require("../lib/pairing");
+function senderNumber(msg) {
+  const key = msg?.key || {};
 
-async function onlyAbsoluteOwner(sock, msg) {
-  if (isAbsoluteOwner(msg)) return true;
+  const candidates = [
+    key.participantAlt,
+    key.remoteJidAlt,
+    key.participant,
+    key.remoteJid
+  ];
 
-  await sock.sendMessage(msg.key.remoteJid, {
-    text: "⛔ Solo el owner absoluto puede utilizar este comando."
-  });
+  for (const jid of candidates) {
+    if (
+      typeof jid === "string" &&
+      (
+        jid.endsWith("@s.whatsapp.net") ||
+        jid.endsWith("@c.us")
+      )
+    ) {
+      const number = jid
+        .split("@")[0]
+        .split(":")[0]
+        .replace(/\D/g, "");
 
-  return false;
+      if (/^\d{8,15}$/.test(number)) return number;
+    }
+  }
+
+  return "";
+}
+
+function isSubOwner(msg, options = {}) {
+  return (
+    typeof options.isSubBotOwner === "function" &&
+    options.isSubBotOwner(msg)
+  );
+}
+
+function hasPremium(msg, options = {}) {
+  return (
+    typeof options.hasPremium === "function" &&
+    options.hasPremium(msg)
+  );
+}
+
+function isMainOwner(msg) {
+  return isAbsoluteOwner(msg);
+}
+
+function reply(sock, msg, text) {
+  return sock.sendMessage(
+    msg.key.remoteJid,
+    { text },
+    { quoted: msg }
+  );
 }
 
 const commands = {
@@ -39,57 +83,111 @@ const commands = {
   ...welcome,
 
   serbot: {
-    description: "Vincula un sub-bot",
+    description: "Vincula tu propio número como sub-bot",
     category: "subbots",
     premium: false,
-    execute: async (sock, msg, args) => {
-      if (!(await onlyAbsoluteOwner(sock, msg))) return;
 
-      const number = (args[0] || "").replace(/\D/g, "");
+    execute: async (sock, msg, args, options = {}) => {
+      const absoluteOwner = isMainOwner(msg);
+      const premiumUser = hasPremium(msg, options);
+
+      if (!absoluteOwner && !premiumUser) {
+        return reply(
+          sock,
+          msg,
+          "♛ SER-BOT PREMIUM ♛\n\nEste comando es exclusivo para usuarios Premium.\nUsa .premium para consultar tu estado."
+        );
+      }
+
+      const number = senderNumber(msg);
 
       if (!number) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .serbot 549XXXXXXXXX"
-        });
+        return reply(
+          sock,
+          msg,
+          "No pude identificar tu número de WhatsApp. Usa el comando desde tu chat privado."
+        );
+      }
+
+      if (args.length > 0) {
+        return reply(
+          sock,
+          msg,
+          "Por seguridad, .serbot solo puede vincular el número desde el que estás usando el comando. No puedes indicar otro número."
+        );
       }
 
       try {
         await pairing.startSubBot(
           number,
+          number,
           (chat, content) => sock.sendMessage(chat, content),
           msg.key.remoteJid
         );
       } catch (error) {
-        console.error("[SUBBOT]", error);
+        console.error("[SERBOT]", error);
 
-        await sock.sendMessage(msg.key.remoteJid, {
-          text: `No se pudo iniciar el sub-bot: ${error.message}`
-        });
+        return reply(
+          sock,
+          msg,
+          `No se pudo iniciar el sub-bot: ${error.message}`
+        );
       }
     }
   },
 
   bots: {
-    description: "Muestra los sub-bots",
+    description: "Muestra los sub-bots conectados",
     category: "subbots",
     premium: false,
-    execute: async (sock, msg) => {
-      if (!(await onlyAbsoluteOwner(sock, msg))) return;
 
+    execute: async (sock, msg, args, options = {}) => {
+      const absoluteOwner = isMainOwner(msg);
+      const subOwner = isSubOwner(msg, options);
+      const premiumUser = hasPremium(msg, options);
+
+      if (!absoluteOwner && !subOwner && !premiumUser) {
+        return reply(
+          sock,
+          msg,
+          "⛔ Este comando está disponible para Premium y owners."
+        );
+      }
+
+      const sender = senderNumber(msg);
       const active = pairing.getActiveBots();
       const pending = pairing.getPendingBots();
 
-      const text = [
-        "♛ DIEGO BRANDO — SUB-BOTS ♛",
-        "",
-        "CONECTADOS:",
-        active.map((n, i) => `${i + 1}. ${n}`).join("\n") || "Ninguno",
-        "",
-        "PENDIENTES:",
-        pending.map((n, i) => `${i + 1}. ${n}`).join("\n") || "Ninguno"
-      ].join("\n");
+      if (absoluteOwner) {
+        const text = [
+          "♛ DIEGO BRANDO — SUB-BOTS ♛",
+          "",
+          "CONECTADOS:",
+          active.map((n, i) => `${i + 1}. ${n}`).join("\n") || "Ninguno",
+          "",
+          "PENDIENTES:",
+          pending.map((n, i) => `${i + 1}. ${n}`).join("\n") || "Ninguno"
+        ].join("\n");
 
-      await sock.sendMessage(msg.key.remoteJid, { text });
+        return reply(sock, msg, text);
+      }
+
+      const status = active.includes(sender)
+        ? "CONECTADO"
+        : pending.includes(sender)
+          ? "PENDIENTE"
+          : "NO INICIADO";
+
+      return reply(
+        sock,
+        msg,
+        [
+          "♛ MI SUB-BOT ♛",
+          "",
+          `Número: ${sender || "No identificado"}`,
+          `Estado: ${status}`
+        ].join("\n")
+      );
     }
   },
 
@@ -97,24 +195,54 @@ const commands = {
     description: "Desconecta un sub-bot",
     category: "subbots",
     premium: false,
-    execute: async (sock, msg, args) => {
-      if (!(await onlyAbsoluteOwner(sock, msg))) return;
 
-      const number = (args[0] || "").replace(/\D/g, "");
+    execute: async (sock, msg, args, options = {}) => {
+      const absoluteOwner = isMainOwner(msg);
+      const subOwner = isSubOwner(msg, options);
+      const premiumUser = hasPremium(msg, options);
 
-      if (!number) {
-        return sock.sendMessage(msg.key.remoteJid, {
-          text: "Uso: .stopbot 549XXXXXXXXX"
-        });
+      if (!absoluteOwner && !subOwner && !premiumUser) {
+        return reply(
+          sock,
+          msg,
+          "⛔ Este comando está disponible para Premium y owners."
+        );
       }
 
-      const stopped = await pairing.stopSubBot(number);
+      const sender = senderNumber(msg);
+      let target;
 
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: stopped
-          ? `♛ Sub-bot ${number} desconectado.`
+      if (absoluteOwner) {
+        target = String(args[0] || sender).replace(/\D/g, "");
+      } else {
+        target = sender;
+
+        if (args.length > 0) {
+          return reply(
+            sock,
+            msg,
+            "Solo puedes desconectar tu propio sub-bot."
+          );
+        }
+      }
+
+      if (!/^\d{8,15}$/.test(target)) {
+        return reply(
+          sock,
+          msg,
+          "No pude identificar el número del sub-bot."
+        );
+      }
+
+      const stopped = await pairing.stopSubBot(target);
+
+      return reply(
+        sock,
+        msg,
+        stopped
+          ? `♛ Sub-bot ${target} desconectado.`
           : "No se encontró ese sub-bot activo."
-      });
+      );
     }
   }
 };
@@ -143,3 +271,4 @@ module.exports = {
   getAllCommands,
   getCommandsByCategory
 };
+        
