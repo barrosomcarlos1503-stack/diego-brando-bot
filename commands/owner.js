@@ -9,11 +9,21 @@ function getOwners() {
   if (!fs.existsSync(DB_PATH)) {
     fs.writeFileSync(DB_PATH, JSON.stringify([]));
   }
+
   return JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
 }
 
 function saveOwners(owners) {
   fs.writeFileSync(DB_PATH, JSON.stringify(owners, null, 2));
+}
+
+function senderNumber(msg) {
+  const sender = msg.key.participant || msg.key.remoteJid;
+  return sender.split("@")[0].split(":")[0].replace(/\D/g, "");
+}
+
+function isAbsoluteOwner(msg) {
+  return senderNumber(msg) === OWNER_ABSOLUTO;
 }
 
 module.exports = {
@@ -22,10 +32,7 @@ module.exports = {
     category: "owner",
     premium: false,
     execute: async (sock, msg, args) => {
-      const sender = msg.key.participant || msg.key.remoteJid;
-      const number = sender.split("@")[0];
-
-      if (number !== OWNER_ABSOLUTO) {
+      if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
           text: "⛔ Solo el owner absoluto puede usar este comando."
         });
@@ -33,7 +40,7 @@ module.exports = {
 
       const target = (args[0] || "").replace(/\D/g, "");
 
-      if (!target) {
+      if (!target || target.length < 8) {
         return sock.sendMessage(msg.key.remoteJid, {
           text: "Uso: .addowner 549XXXXXXXXX"
         });
@@ -67,10 +74,7 @@ module.exports = {
     category: "owner",
     premium: false,
     execute: async (sock, msg, args) => {
-      const sender = msg.key.participant || msg.key.remoteJid;
-      const number = sender.split("@")[0];
-
-      if (number !== OWNER_ABSOLUTO) {
+      if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
           text: "⛔ Solo el owner absoluto puede usar este comando."
         });
@@ -106,6 +110,12 @@ module.exports = {
     category: "owner",
     premium: false,
     execute: async (sock, msg) => {
+      if (!isAbsoluteOwner(msg)) {
+        return sock.sendMessage(msg.key.remoteJid, {
+          text: "⛔ Solo el owner absoluto puede ver esta lista."
+        });
+      }
+
       const owners = getOwners();
 
       const list = [
@@ -119,4 +129,3 @@ module.exports = {
     }
   }
 };
-      
