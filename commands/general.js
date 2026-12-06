@@ -1,3 +1,5 @@
+const BOT_NAME = "DIEGO BRANDO";
+const OWNER = "5493764672185";
 
 module.exports = {
   menu: {
@@ -5,35 +7,86 @@ module.exports = {
     category: "general",
     premium: false,
     execute: async (sock, msg) => {
-      const from = msg.key.remoteJid;
-
       const menu = `
 ╔════════════════════════════╗
-║       𝐃𝐈𝐄𝐆𝐎 𝐁𝐑𝐀𝐍𝐃𝐎       ║
-║        THE WORLD           ║
+       ♛ ${BOT_NAME} ♛
 ╚════════════════════════════╝
 
-♛ 𝐆𝐄𝐍𝐄𝐑𝐀𝐋
-│
-├─ .menu
-├─ .ping
-├─ .info
-└─ .owner
+「 EL MUNDO ESTÁ EN MIS MANOS 」
 
-「 THE WORLD IS MINE 」
+┏━━〔 INFORMACIÓN 〕
+┃ .menu
+┃ .ping
+┃ .info
+┃ .owner
+┗━━━━━━━━━━━━━━━━
+
+┏━━〔 HERRAMIENTAS 〕
+┃ .calc
+┃ .flip
+┃ .roll
+┃ .coin
+┃ .say
+┃ .count
+┃ .reverse
+┃ .choose
+┗━━━━━━━━━━━━━━━━
+
+┏━━〔 DIVERSIÓN 〕
+┃ .joke
+┃ .fact
+┃ .love
+┃ .ship
+┃ .8ball
+┃ .riddle
+┗━━━━━━━━━━━━━━━━
+
+┏━━〔 ANIME 〕
+┃ .anime
+┃ .manga
+┃ .waifu
+┃ .character
+┃ .animesearch
+┗━━━━━━━━━━━━━━━━
+
+┏━━〔 GRUPOS 〕
+┃ .kick
+┃ .promote
+┃ .demote
+┃ .tagall
+┃ .hidetag
+┗━━━━━━━━━━━━━━━━
+
+┏━━〔 OWNER 〕
+┃ .addowner
+┃ .delowner
+┃ .owners
+┃ .generartoken
+┃ .delpremium
+┃ .listpremium
+┗━━━━━━━━━━━━━━━━
+
+┏━━〔 PREMIUM 〕
+┃ .token
+┃ .premium
+┗━━━━━━━━━━━━━━━━
+
+「 DIEGO BRANDO — JOJO'S 」
       `;
 
-      await sock.sendMessage(from, { text: menu });
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: menu
+      });
     }
   },
 
   ping: {
-    description: "Comprueba la conexión",
+    description: "Comprueba la respuesta del bot",
     category: "general",
     premium: false,
     execute: async (sock, msg) => {
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: "⚡ DIEGO BRANDO: ONLINE."
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: "♛ PONG — DIEGO BRANDO está activo."
       });
     }
   },
@@ -43,19 +96,19 @@ module.exports = {
     category: "general",
     premium: false,
     execute: async (sock, msg) => {
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: "♛ DIEGO BRANDO\nVersión: 1.0.0\nSistema: Baileys"
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: `♛ ${BOT_NAME}\nVersión: 1.0.0\nPrefijo: .\nBiblioteca: Baileys`
       });
     }
   },
 
   owner: {
-    description: "Muestra el propietario",
+    description: "Muestra el owner absoluto",
     category: "general",
     premium: false,
     execute: async (sock, msg) => {
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: "♛ Owner principal: +5493764672185"
+      return sock.sendMessage(msg.key.remoteJid, {
+        text: `♛ OWNER ABSOLUTO ♛\n+${OWNER}`
       });
     }
   }
