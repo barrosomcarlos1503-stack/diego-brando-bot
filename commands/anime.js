@@ -1,4 +1,3 @@
-
 async function send(sock, msg, text) {
   return sock.sendMessage(msg.key.remoteJid, { text });
 }
@@ -16,7 +15,7 @@ module.exports = {
       }
 
       return send(sock, msg,
-        `♛ INFORMACIÓN DE ANIME ♛\n\nTítulo: ${query}\n\nPara consultar datos reales, falta conectar una API de anime.`
+        `♛ INFORMACIÓN DE ANIME ♛\n\nTítulo: ${query}\n\nFalta conectar una API de anime.`
       );
     }
   },
@@ -33,19 +32,48 @@ module.exports = {
       }
 
       return send(sock, msg,
-        `♛ INFORMACIÓN DE MANGA ♛\n\nTítulo: ${query}\n\nLa búsqueda de datos reales se conectará próximamente.`
+        `♛ INFORMACIÓN DE MANGA ♛\n\nTítulo: ${query}\n\nFalta conectar una API de manga.`
       );
     }
   },
 
   waifu: {
-    description: "Muestra una waifu aleatoria",
+    description: "Envía una imagen aleatoria de anime",
     category: "anime",
     premium: false,
     execute: async (sock, msg) => {
-      return send(sock, msg,
-        "♛ WAIFU ♛\n\nEste comando necesita conectarse a un servicio de imágenes para mostrar resultados."
-      );
+      try {
+        await send(sock, msg, "♛ Buscando una imagen de anime...");
+
+        const response = await fetch(
+          "https://nekos.best/api/v2/waifu"
+        );
+
+        if (!response.ok) {
+          throw new Error("La API no respondió correctamente.");
+        }
+
+        const data = await response.json();
+        const imageUrl = data.results?.[0]?.url;
+
+        if (!imageUrl) {
+          throw new Error("No se encontró ninguna imagen.");
+        }
+
+        await sock.sendMessage(msg.key.remoteJid, {
+          image: { url: imageUrl },
+          caption: "♛ DIEGO BRANDO ♛\n\nImagen aleatoria de anime."
+        });
+
+      } catch (error) {
+        console.error("[WAIFU]", error);
+
+        await send(
+          sock,
+          msg,
+          "❌ No pude conseguir una imagen. Inténtalo nuevamente."
+        );
+      }
     }
   },
 
@@ -61,7 +89,7 @@ module.exports = {
       }
 
       return send(sock, msg,
-        `♛ PERSONAJE ♛\n\nNombre: ${query}\n\nFalta conectar una fuente de información para obtener su biografía.`
+        `♛ PERSONAJE ♛\n\nNombre: ${query}\n\nFalta conectar una fuente de información.`
       );
     }
   },
