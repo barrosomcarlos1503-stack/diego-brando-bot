@@ -1,17 +1,18 @@
 {
   "name": "diego-brando-bot",
-  "version": "1.0.0",
-  "description": "WhatsApp Bot Diego Brando",
+  "version": "1.1.0",
+  "private": true,
+  "description": "WhatsApp bot Diego Brando",
   "main": "main.js",
   "scripts": {
-    "start": "node main.js"
+    "start": "node main.js",
+    "check": "node --check main.js"
   },
   "engines": {
     "node": "24.x"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "github:naut21/Baileys",
-    "pino": "^9.6.0",
-    "qrcode-terminal": "^0.12.0"
+    "@whiskeysockets/baileys": "7.1.1",
+    "pino": "^9.6.0"
   }
 }
