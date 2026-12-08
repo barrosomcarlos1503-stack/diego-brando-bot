@@ -5,7 +5,6 @@ module.exports = {
   menu: {
     description: "Muestra el menú principal",
     category: "general",
-    premium: false,
     execute: async (sock, msg) => {
       const menu = `
 ╔════════════════════════════╗
@@ -61,14 +60,6 @@ module.exports = {
 ┃ .addowner
 ┃ .delowner
 ┃ .owners
-┃ .generartoken
-┃ .delpremium
-┃ .listpremium
-┗━━━━━━━━━━━━━━━━
-
-┏━━〔 PREMIUM 〕
-┃ .token
-┃ .premium
 ┗━━━━━━━━━━━━━━━━
 
 「 DIEGO BRANDO — JOJO'S 」
@@ -83,7 +74,6 @@ module.exports = {
   ping: {
     description: "Comprueba la respuesta del bot",
     category: "general",
-    premium: false,
     execute: async (sock, msg) => {
       return sock.sendMessage(msg.key.remoteJid, {
         text: "♛ PONG — DIEGO BRANDO está activo."
@@ -94,7 +84,6 @@ module.exports = {
   info: {
     description: "Información del bot",
     category: "general",
-    premium: false,
     execute: async (sock, msg) => {
       return sock.sendMessage(msg.key.remoteJid, {
         text: `♛ ${BOT_NAME}\nVersión: 1.1.0\nPrefijo: ${PREFIX}\nBiblioteca: Baileys 7.1.1`
@@ -105,7 +94,6 @@ module.exports = {
   owner: {
     description: "Muestra el owner absoluto",
     category: "general",
-    premium: false,
     execute: async (sock, msg) => {
       return sock.sendMessage(msg.key.remoteJid, {
         text: `♛ OWNER ABSOLUTO ♛\n+${OWNER}`
