@@ -108,7 +108,10 @@ async function startBot() {
         throw new Error("PAIRING_NUMBER inválido. Usa código de país y número, solo dígitos.");
       }
 
-      const code = await sock.requestPairingCode(pairingPhone);
+      // Yuta-style pairing flow: allow the WhatsApp socket to initialize first.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      let code = await sock.requestPairingCode(pairingPhone, "GITHUBUG");
+      code = code?.match(/.{1,4}/g)?.join("-") || code;
       console.log("\n╔══════════════════════════╗");
       console.log("║   CÓDIGO DE VINCULACIÓN  ║");
       console.log("╚══════════════════════════╝");
