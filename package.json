@@ -12,7 +12,7 @@
     "node": "24.x"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "7.1.1",
-    "pino": "^9.6.0"
+    "pino": "^9.6.0",
+    "baileys": "github:naut21/Baileys"
   }
 }
