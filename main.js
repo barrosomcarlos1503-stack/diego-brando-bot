@@ -1,7 +1,6 @@
 const pino = require("pino");
 const fs = require("fs");
 const path = require("path");
-const http = require("http");
 const readline = require("readline");
 
 const commands = require("./commands");
@@ -18,27 +17,6 @@ let reconnectTimer = null;
 let isStarting = false;
 let currentSocket = null;
 
-function startHealthServer() {
-  const port = Number(process.env.PORT || 3000);
-  const server = http.createServer((req, res) => {
-    if (req.url === "/health" || req.url === "/") {
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({
-        status: "ok",
-        bot: BOT_NAME,
-        whatsapp: currentSocket?.user ? "connected" : "connecting"
-      }));
-      return;
-    }
-    res.writeHead(404);
-    res.end("Not found");
-  });
-
-  server.listen(port, "0.0.0.0", () => {
-    console.log(`[HTTP] Health server listening on port ${port}`);
-  });
-}
-
 function askPhone() {
   if (process.env.PAIRING_NUMBER) {
     return Promise.resolve(process.env.PAIRING_NUMBER.replace(/\D/g, ""));
@@ -46,7 +24,7 @@ function askPhone() {
 
   if (!process.stdin.isTTY) {
     return Promise.reject(new Error(
-      "Falta configurar PAIRING_NUMBER en las variables de entorno de Railway."
+      "Falta configurar PAIRING_NUMBER en las variables de entorno o ejecutarlo desde una terminal."
     ));
   }
 
@@ -179,7 +157,6 @@ async function startBot() {
   }
 }
 
-startHealthServer();
 startBot().catch((error) => {
   console.error("[FATAL] Error al iniciar Diego:", error);
   process.exit(1);
