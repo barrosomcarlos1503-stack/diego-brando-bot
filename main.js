@@ -10,7 +10,6 @@ const PREFIX = process.env.PREFIX || ".";
 const BOT_NAME = "DIEGO BRANDO";
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, "data"));
 const SESSION_DIR = path.resolve(process.env.SESSION_DIR || path.join(DATA_DIR, "session"));
-const PREMIUM_DB = path.join(DATA_DIR, "premium.json");
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(SESSION_DIR, { recursive: true });
@@ -74,30 +73,6 @@ function getText(message) {
     content.documentMessage?.caption ||
     ""
   );
-}
-
-function senderNumber(msg) {
-  const key = msg.key || {};
-  const candidates = [key.participantAlt, key.remoteJidAlt, key.participant, key.remoteJid];
-
-  for (const jid of candidates) {
-    if (jid && (jid.endsWith("@s.whatsapp.net") || jid.endsWith("@c.us"))) {
-      return jid.split("@")[0].split(":")[0].replace(/\D/g, "");
-    }
-  }
-  return "";
-}
-
-function hasPremium(msg) {
-  try {
-    if (!fs.existsSync(PREMIUM_DB)) return false;
-    const db = JSON.parse(fs.readFileSync(PREMIUM_DB, "utf8"));
-    const expiration = db.users?.[senderNumber(msg)];
-    return Boolean(expiration && expiration > Date.now());
-  } catch (error) {
-    console.error("[PREMIUM DB]", error);
-    return false;
-  }
 }
 
 async function startBot() {
@@ -185,13 +160,6 @@ async function startBot() {
 
           if (!command || typeof command.execute !== "function") {
             await sock.sendMessage(from, { text: `⚠️ El comando .${commandName} no existe.` });
-            continue;
-          }
-
-          if (command.premium && !hasPremium(msg)) {
-            await sock.sendMessage(from, {
-              text: "♛ Este comando es exclusivo para usuarios Premium.\n\nUsa .premium para consultar tu estado."
-            });
             continue;
           }
 
