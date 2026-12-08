@@ -4,7 +4,7 @@ const path = require("path");
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, "../data"));
 fs.mkdirSync(DATA_DIR, { recursive: true });
-const OWNER_ABSOLUTO = (process.env.OWNER_NUMBER || "5493764672185").replace(/\\D/g, "");
+const OWNER_ABSOLUTO = (process.env.OWNER_NUMBER || "5493764672185").replace(/\D/g, "");
 const DB_PATH = path.join(DATA_DIR, "owners.json");
 
 function getOwners() {
