@@ -1,5 +1,5 @@
 const BOT_NAME = "DIEGO BRANDO";
-const OWNER = "5493764672185";
+const OWNER = (process.env.OWNER_NUMBER || "5493764672185").replace(/\\D/g, "");
 
 module.exports = {
   menu: {
