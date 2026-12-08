@@ -37,7 +37,6 @@ const commands = {
   serbot: {
     description: "Vincula un sub-bot",
     category: "subbots",
-    premium: false,
     execute: async (sock, msg, args) => {
       if (!(await onlyAbsoluteOwner(sock, msg))) return;
 
@@ -68,7 +67,6 @@ const commands = {
   bots: {
     description: "Muestra los sub-bots",
     category: "subbots",
-    premium: false,
     execute: async (sock, msg) => {
       if (!(await onlyAbsoluteOwner(sock, msg))) return;
 
@@ -92,7 +90,6 @@ const commands = {
   stopbot: {
     description: "Desconecta un sub-bot",
     category: "subbots",
-    premium: false,
     execute: async (sock, msg, args) => {
       if (!(await onlyAbsoluteOwner(sock, msg))) return;
 
@@ -128,7 +125,7 @@ function getCommandsByCategory(category) {
     .filter(([_, command]) => command.category === category)
     .map(([name, command]) => ({
       name,
-      description: command.description,
+      description: command.description
     }));
 }
 
