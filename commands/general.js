@@ -97,7 +97,7 @@ module.exports = {
     premium: false,
     execute: async (sock, msg) => {
       return sock.sendMessage(msg.key.remoteJid, {
-        text: `♛ ${BOT_NAME}\nVersión: 1.0.0\nPrefijo: .\nBiblioteca: Baileys`
+        text: `♛ ${BOT_NAME}\nVersión: 1.1.0\nPrefijo: ${PREFIX}\nBiblioteca: Baileys 7.1.1`
       });
     }
   },
