@@ -42,7 +42,7 @@ function startHealthServer() {
 
 function askPhone() {
   if (process.env.PAIRING_NUMBER) {
-    return Promise.resolve(process.env.PAIRING_NUMBER.replace(/\\D/g, ""));
+    return Promise.resolve(process.env.PAIRING_NUMBER.replace(/\D/g, ""));
   }
 
   if (!process.stdin.isTTY) {
@@ -55,7 +55,7 @@ function askPhone() {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     rl.question("Introduce tu número con código de país: ", (answer) => {
       rl.close();
-      resolve(answer.replace(/\\D/g, ""));
+      resolve(answer.replace(/\D/g, ""));
     });
   });
 }
@@ -82,7 +82,7 @@ function senderNumber(msg) {
 
   for (const jid of candidates) {
     if (jid && (jid.endsWith("@s.whatsapp.net") || jid.endsWith("@c.us"))) {
-      return jid.split("@")[0].split(":")[0].replace(/\\D/g, "");
+      return jid.split("@")[0].split(":")[0].replace(/\D/g, "");
     }
   }
   return "";
@@ -151,12 +151,12 @@ async function startBot() {
 
     if (!state.creds.registered) {
       const pairingPhone = await askPhone();
-      if (!/^\\d{8,15}$/.test(pairingPhone)) {
+      if (!/^\d{8,15}$/.test(pairingPhone)) {
         throw new Error("PAIRING_NUMBER inválido. Usa código de país y número, solo dígitos.");
       }
 
       const code = await sock.requestPairingCode(pairingPhone);
-      console.log("\\n╔══════════════════════════╗");
+      console.log("\n╔══════════════════════════╗");
       console.log("║   CÓDIGO DE VINCULACIÓN  ║");
       console.log("╚══════════════════════════╝");
       console.log(`CÓDIGO: ${code}`);
@@ -175,7 +175,7 @@ async function startBot() {
           const text = getText(msg).trim();
           if (!text.startsWith(PREFIX)) continue;
 
-          const parts = text.slice(PREFIX.length).trim().split(/\\s+/);
+          const parts = text.slice(PREFIX.length).trim().split(/\s+/);
           const commandName = (parts.shift() || "").toLowerCase();
           const args = parts;
           if (!commandName) continue;
@@ -190,7 +190,7 @@ async function startBot() {
 
           if (command.premium && !hasPremium(msg)) {
             await sock.sendMessage(from, {
-              text: "♛ Este comando es exclusivo para usuarios Premium.\\n\\nUsa .premium para consultar tu estado."
+              text: "♛ Este comando es exclusivo para usuarios Premium.\n\nUsa .premium para consultar tu estado."
             });
             continue;
           }
@@ -214,5 +214,5 @@ async function startBot() {
 startHealthServer();
 startBot().catch((error) => {
   console.error("[FATAL] Error al iniciar Diego:", error);
-  process.exitCode = 1;
+  process.exit(1);
 });
