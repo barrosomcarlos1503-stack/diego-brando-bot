@@ -4,7 +4,9 @@ const path = require("path");
 const crypto = require("crypto");
 const { isAbsoluteOwner } = require("./owner");
 
-const DB_PATH = path.join(__dirname, "../premium.json");
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, "../data"));
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const DB_PATH = path.join(DATA_DIR, "premium.json");
 
 function getDatabase() {
   if (!fs.existsSync(DB_PATH)) {
