@@ -59,7 +59,7 @@ async function startBot() {
 
   try {
     // Baileys 7.x is ESM; dynamic import keeps the bot's command modules CommonJS.
-    const baileys = await import("@whiskeysockets/baileys");
+    const baileys = await import("baileys");
     const makeWASocket = baileys.default || baileys.makeWASocket;
     const useMultiFileAuthState = baileys.useMultiFileAuthState;
     const DisconnectReason = baileys.DisconnectReason;
