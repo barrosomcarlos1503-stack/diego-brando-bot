@@ -36,7 +36,6 @@ module.exports = {
   joke: {
     description: "Cuenta un chiste",
     category: "fun",
-    premium: false,
     execute: async (sock, msg) => {
       await sock.sendMessage(msg.key.remoteJid, {
         text: `♛ CHISTE ♛\n\n${random(jokes)}`
@@ -47,7 +46,6 @@ module.exports = {
   fact: {
     description: "Dato curioso",
     category: "fun",
-    premium: false,
     execute: async (sock, msg) => {
       await sock.sendMessage(msg.key.remoteJid, {
         text: `♛ DATO CURIOSO ♛\n\n${random(facts)}`
@@ -58,7 +56,6 @@ module.exports = {
   love: {
     description: "Calcula un porcentaje de amistad",
     category: "fun",
-    premium: false,
     execute: async (sock, msg, args) => {
       const name = args.join(" ");
 
@@ -79,7 +76,6 @@ module.exports = {
   ship: {
     description: "Crea una pareja ficticia",
     category: "fun",
-    premium: false,
     execute: async (sock, msg, args) => {
       if (args.length < 2) {
         return sock.sendMessage(msg.key.remoteJid, {
@@ -98,7 +94,6 @@ module.exports = {
   "8ball": {
     description: "Responde una pregunta al azar",
     category: "fun",
-    premium: false,
     execute: async (sock, msg, args) => {
       if (!args.length) {
         return sock.sendMessage(msg.key.remoteJid, {
@@ -124,7 +119,6 @@ module.exports = {
   riddle: {
     description: "Presenta una adivinanza",
     category: "fun",
-    premium: false,
     execute: async (sock, msg) => {
       const riddle = random(riddles);
 
