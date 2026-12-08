@@ -2,8 +2,10 @@
 const fs = require("fs");
 const path = require("path");
 
-const OWNER_ABSOLUTO = "5493764672185";
-const DB_PATH = path.join(__dirname, "../owners.json");
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, "../data"));
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const OWNER_ABSOLUTO = (process.env.OWNER_NUMBER || "5493764672185").replace(/\\D/g, "");
+const DB_PATH = path.join(DATA_DIR, "owners.json");
 
 function getOwners() {
   if (!fs.existsSync(DB_PATH)) {
