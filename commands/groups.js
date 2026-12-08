@@ -47,7 +47,6 @@ module.exports = {
   kick: {
     description: "Expulsa a un miembro",
     category: "groups",
-    premium: false,
     execute: async (sock, msg) => {
       const group = await getGroupPermissions(sock, msg);
       if (!group) return;
@@ -71,7 +70,6 @@ module.exports = {
   promote: {
     description: "Promueve a un administrador",
     category: "groups",
-    premium: false,
     execute: async (sock, msg) => {
       const group = await getGroupPermissions(sock, msg);
       if (!group) return;
@@ -95,7 +93,6 @@ module.exports = {
   demote: {
     description: "Retira la administración",
     category: "groups",
-    premium: false,
     execute: async (sock, msg) => {
       const group = await getGroupPermissions(sock, msg);
       if (!group) return;
@@ -119,7 +116,6 @@ module.exports = {
   tagall: {
     description: "Menciona a todos los miembros",
     category: "groups",
-    premium: false,
     execute: async (sock, msg, args) => {
       const group = await getGroupPermissions(sock, msg);
       if (!group) return;
@@ -136,7 +132,6 @@ module.exports = {
   hidetag: {
     description: "Menciona a todos sin mostrar la lista",
     category: "groups",
-    premium: false,
     execute: async (sock, msg, args) => {
       const group = await getGroupPermissions(sock, msg);
       if (!group) return;
