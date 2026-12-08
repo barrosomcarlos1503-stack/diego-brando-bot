@@ -68,7 +68,7 @@ async function startBot() {
     const sock = makeWASocket({
       auth: state,
       logger: pino({ level: process.env.LOG_LEVEL || "info" }),
-      browser: [BOT_NAME, "Chrome", "1.0.0"],
+      browser: ["Ubuntu", "Chrome", "20.0.04"],
       markOnlineOnConnect: false,
       syncFullHistory: false
     });
@@ -76,8 +76,34 @@ async function startBot() {
     currentSocket = sock;
     sock.ev.on("creds.update", saveCreds);
 
+    let pairingPhone = null;
+    let pairingCodeRequested = false;
+
+    if (!state.creds.registered) {
+      pairingPhone = await askPhone();
+      if (!/^\\d{8,15}$/.test(pairingPhone)) {
+        throw new Error("PAIRING_NUMBER inválido. Usa código de país y número, solo dígitos.");
+      }
+    }
+
     sock.ev.on("connection.update", async (update) => {
-      const { connection, lastDisconnect } = update;
+      const { connection, lastDisconnect, qr } = update;
+
+      // Solicitar el código solo cuando WhatsApp/Baileys ya inició el flujo de emparejamiento.
+      if (qr && pairingPhone && !state.creds.registered && !pairingCodeRequested) {
+        pairingCodeRequested = true;
+        try {
+          const code = await sock.requestPairingCode(pairingPhone);
+          console.log("\\n╔══════════════════════════╗");
+          console.log("║   CÓDIGO DE VINCULACIÓN  ║");
+          console.log("╚══════════════════════════╝");
+          console.log(`CÓDIGO: ${code}`);
+          console.log("En WhatsApp: Dispositivos vinculados > Vincular un dispositivo > Vincular con número de teléfono.");
+        } catch (error) {
+          pairingCodeRequested = false;
+          console.error("[PAIRING] WhatsApp rechazó la solicitud del código:", error?.message || error);
+        }
+      }
 
       if (connection === "open") {
         console.log("╔══════════════════════════╗");
@@ -101,23 +127,6 @@ async function startBot() {
         }
       }
     });
-
-    if (!state.creds.registered) {
-      const pairingPhone = await askPhone();
-      if (!/^\d{8,15}$/.test(pairingPhone)) {
-        throw new Error("PAIRING_NUMBER inválido. Usa código de país y número, solo dígitos.");
-      }
-
-      // Yuta-style pairing flow: allow the WhatsApp socket to initialize first.
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      let code = await sock.requestPairingCode(pairingPhone, "GITHUBUG");
-      code = code?.match(/.{1,4}/g)?.join("-") || code;
-      console.log("\n╔══════════════════════════╗");
-      console.log("║   CÓDIGO DE VINCULACIÓN  ║");
-      console.log("╚══════════════════════════╝");
-      console.log(`CÓDIGO: ${code}`);
-      console.log("Abre WhatsApp > Dispositivos vinculados > Vincular con número de teléfono.");
-    }
 
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
       if (type !== "notify") return;
