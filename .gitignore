@@ -3,7 +3,6 @@ data/
 session/
 auth_info/
 subbot_sessions/
-*.json
 !.github/
 .env
 .env.*
