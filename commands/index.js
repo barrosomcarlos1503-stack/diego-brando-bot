@@ -1,7 +1,6 @@
 
 const general = require("./general");
 const ownerModule = require("./owner");
-const premium = require("./premium");
 const groups = require("./groups");
 const tools = require("./tools");
 const fun = require("./fun");
@@ -30,7 +29,6 @@ async function onlyAbsoluteOwner(sock, msg) {
 const commands = {
   ...general,
   ...owner,
-  ...premium,
   ...groups,
   ...tools,
   ...fun,
@@ -131,7 +129,6 @@ function getCommandsByCategory(category) {
     .map(([name, command]) => ({
       name,
       description: command.description,
-      premium: command.premium
     }));
 }
 
