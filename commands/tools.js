@@ -77,7 +77,6 @@ module.exports = {
   calc: {
     description: "Calculadora",
     category: "tools",
-    premium: false,
     execute: async (sock, msg, args) => {
       try {
         const result = calculate(args.join(" "));
@@ -96,7 +95,6 @@ module.exports = {
   flip: {
     description: "Voltea una moneda",
     category: "tools",
-    premium: false,
     execute: async (sock, msg) => {
       await sock.sendMessage(msg.key.remoteJid, {
         text: Math.random() < 0.5 ? "Cara" : "Cruz"
@@ -107,7 +105,6 @@ module.exports = {
   roll: {
     description: "Lanza un dado",
     category: "tools",
-    premium: false,
     execute: async (sock, msg) => {
       const number = Math.floor(Math.random() * 6) + 1;
 
@@ -120,7 +117,6 @@ module.exports = {
   coin: {
     description: "Lanza una moneda",
     category: "tools",
-    premium: false,
     execute: async (sock, msg) => {
       await sock.sendMessage(msg.key.remoteJid, {
         text: `🪙 ${Math.random() < 0.5 ? "Cara" : "Cruz"}`
@@ -131,7 +127,6 @@ module.exports = {
   say: {
     description: "Repite un mensaje",
     category: "tools",
-    premium: false,
     execute: async (sock, msg, args) => {
       await sock.sendMessage(msg.key.remoteJid, {
         text: args.join(" ") || "Escribe algo para repetir."
@@ -142,7 +137,6 @@ module.exports = {
   count: {
     description: "Cuenta caracteres",
     category: "tools",
-    premium: false,
     execute: async (sock, msg, args) => {
       const text = args.join(" ");
 
@@ -155,7 +149,6 @@ module.exports = {
   reverse: {
     description: "Invierte un texto",
     category: "tools",
-    premium: false,
     execute: async (sock, msg, args) => {
       const text = args.join(" ");
 
@@ -168,7 +161,6 @@ module.exports = {
   choose: {
     description: "Elige una opción",
     category: "tools",
-    premium: false,
     execute: async (sock, msg, args) => {
       const options = args.join(" ").split("|").map(x => x.trim()).filter(Boolean);
 
