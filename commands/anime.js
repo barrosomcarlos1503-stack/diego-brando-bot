@@ -6,7 +6,6 @@ module.exports = {
   anime: {
     description: "Información de un anime",
     category: "anime",
-    premium: false,
     execute: async (sock, msg, args) => {
       const query = args.join(" ");
 
@@ -23,7 +22,6 @@ module.exports = {
   manga: {
     description: "Información de un manga",
     category: "anime",
-    premium: false,
     execute: async (sock, msg, args) => {
       const query = args.join(" ");
 
@@ -40,7 +38,6 @@ module.exports = {
   waifu: {
     description: "Envía una imagen aleatoria de anime",
     category: "anime",
-    premium: false,
     execute: async (sock, msg) => {
       try {
         await send(sock, msg, "♛ Buscando una imagen de anime...");
@@ -80,7 +77,6 @@ module.exports = {
   character: {
     description: "Información de un personaje",
     category: "anime",
-    premium: false,
     execute: async (sock, msg, args) => {
       const query = args.join(" ");
 
@@ -97,7 +93,6 @@ module.exports = {
   animesearch: {
     description: "Busca un anime",
     category: "anime",
-    premium: false,
     execute: async (sock, msg, args) => {
       const query = args.join(" ");
 
