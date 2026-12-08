@@ -1,33 +1,41 @@
 # Diego Brando Bot
 
-Bot de WhatsApp basado en Node.js y Baileys 7.1.1.
+Bot de WhatsApp desarrollado con Node.js y Baileys 7.1.1.
 
-## Despliegue en Railway
+## Requisitos
 
-1. Crea un servicio nuevo desde este repositorio.
-2. En **Variables**, configura:
-   - `PAIRING_NUMBER`: número de WhatsApp con código de país, solo dígitos (sin + ni espacios).
-   - `OWNER_NUMBER`: número del owner, solo dígitos.
-   - `DATA_DIR`: `/data`
-   - `SESSION_DIR`: `/data/session`
-   - `SUBBOT_SESSION_DIR`: `/data/subbot_sessions`
-3. Añade un **Volume** al servicio y monta el volumen en `/data`. Esto es necesario para conservar la sesión y las bases de datos cuando el servicio se reinicie o se vuelva a desplegar.
-4. Despliega. En los logs aparecerá el código de vinculación. En WhatsApp abre **Dispositivos vinculados > Vincular con número de teléfono** e introduce el código.
-5. Después de vincular, no vuelvas a cambiar `PAIRING_NUMBER` salvo que necesites vincular otra vez.
+- Node.js 24.x
+- npm
+- Un número de WhatsApp para vincular el bot
 
-Railway ejecuta `npm start` automáticamente. El endpoint `/health` responde para comprobar que el proceso está activo.
-
-## Ejecución local
+## Instalación
 
 ```bash
 npm install
-PAIRING_NUMBER=549XXXXXXXXX npm start
 ```
 
-## Datos persistentes
+## Configuración
 
-Guarda el volumen montado en `/data`. No subas credenciales de WhatsApp, carpetas de sesión, archivos `.env` ni bases de datos privadas al repositorio.
+Copia `.env.example` a `.env` y completa:
+
+- `PAIRING_NUMBER`: número de WhatsApp con código de país, solo dígitos.
+- `OWNER_NUMBER`: número del dueño, solo dígitos.
+- `PREFIX`: prefijo de comandos (por defecto `.`).
+- `DATA_DIR`: carpeta para datos.
+- `SESSION_DIR`: carpeta para la sesión de WhatsApp.
+- `SUBBOT_SESSION_DIR`: carpeta para sesiones de sub-bots.
+- `LOG_LEVEL`: nivel de registro.
+
+No compartas ni subas el archivo `.env` ni los datos de sesión.
+
+## Iniciar
+
+```bash
+npm start
+```
+
+La primera vez, el bot solicitará un código de vinculación. En WhatsApp abre **Dispositivos vinculados > Vincular con número de teléfono** e introduce el código que aparece en la terminal.
 
 ## Comandos
 
-Prefijo por defecto: `.`. Usa `.menu` en WhatsApp para ver los comandos disponibles.
+El prefijo predeterminado es `.`. Envía `.menu` en WhatsApp para ver los comandos disponibles.
