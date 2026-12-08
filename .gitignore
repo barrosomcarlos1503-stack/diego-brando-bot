@@ -1,0 +1,12 @@
+node_modules/
+data/
+session/
+auth_info/
+subbot_sessions/
+*.json
+!.github/
+.env
+.env.*
+!.env.example
+npm-debug.log*
+.DS_Store
