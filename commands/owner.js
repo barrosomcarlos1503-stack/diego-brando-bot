@@ -58,7 +58,6 @@ module.exports = {
   addowner: {
     description: "Añade un owner",
     category: "owner",
-    premium: false,
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
@@ -100,7 +99,6 @@ module.exports = {
   delowner: {
     description: "Quita un owner",
     category: "owner",
-    premium: false,
     execute: async (sock, msg, args) => {
       if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
@@ -136,7 +134,6 @@ module.exports = {
   owners: {
     description: "Lista los owners",
     category: "owner",
-    premium: false,
     execute: async (sock, msg) => {
       if (!isAbsoluteOwner(msg)) {
         return sock.sendMessage(msg.key.remoteJid, {
