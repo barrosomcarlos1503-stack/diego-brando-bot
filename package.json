@@ -1,18 +1,19 @@
 {
   "name": "diego-brando-bot",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "WhatsApp bot Diego Brando",
+  "description": "Diego Brando WhatsApp automation bot",
   "main": "main.js",
   "scripts": {
     "start": "node main.js",
-    "check": "node --check main.js"
+    "check": "node --check main.js && node --check lib/utils.js && node --check lib/pairing.js && node --check commands/index.js",
+    "test": "node --test"
   },
   "engines": {
-    "node": "24.x"
+    "node": ">=20.0.0"
   },
   "dependencies": {
-    "pino": "^9.6.0",
-    "baileys": "github:naut21/Baileys"
+    "baileys": "github:naut21/Baileys",
+    "pino": "^9.6.0"
   }
 }

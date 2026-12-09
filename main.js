@@ -1,175 +1,183 @@
-const pino = require("pino");
-const fs = require("fs");
-const path = require("path");
-const readline = require("readline");
+"use strict";
 
+const pino = require("pino");
+const fs = require("node:fs");
+const path = require("node:path");
+const readline = require("node:readline");
 const commands = require("./commands");
+const { extractText, parseCommand, normalizePhone } = require("./lib/utils");
 
 const PREFIX = process.env.PREFIX || ".";
-const BOT_NAME = "DIEGO BRANDO";
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, "data"));
 const SESSION_DIR = path.resolve(process.env.SESSION_DIR || path.join(DATA_DIR, "session"));
+const LOG_LEVEL = process.env.LOG_LEVEL || "info";
+const PAIRING_CODE = (process.env.PAIRING_CODE || "GITHUBUG").replace(/[^a-z0-9]/gi, "").toUpperCase();
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(SESSION_DIR, { recursive: true });
 
 let reconnectTimer = null;
-let isStarting = false;
-let currentSocket = null;
+let starting = false;
+let stopping = false;
+let socket = null;
 
-function askPhone() {
-  if (process.env.PAIRING_NUMBER) {
-    return Promise.resolve(process.env.PAIRING_NUMBER.replace(/\D/g, ""));
-  }
+function logError(label, error) {
+  console.error(`[${label}]`, error?.stack || error?.message || error);
+}
+
+async function askPhone() {
+  const configured = normalizePhone(process.env.PAIRING_NUMBER || "");
+  if (configured) return configured;
 
   if (!process.stdin.isTTY) {
-    return Promise.reject(new Error(
-      "Falta configurar PAIRING_NUMBER en las variables de entorno o ejecutarlo desde una terminal."
-    ));
+    throw new Error("Configura PAIRING_NUMBER en Railway o en .env (con código de país, solo dígitos).");
   }
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question("Introduce tu número con código de país: ", (answer) => {
+    rl.question("Número de WhatsApp con código de país: ", (answer) => {
       rl.close();
-      resolve(answer.replace(/\D/g, ""));
+      const number = normalizePhone(answer);
+      if (!number) return reject(new Error("Número inválido. Usa entre 8 y 15 dígitos."));
+      resolve(number);
     });
   });
 }
 
-function getText(message) {
-  const msg = message.message || {};
-  const ephemeral = msg.ephemeralMessage?.message || {};
-  const viewOnce = msg.viewOnceMessage?.message || msg.viewOnceMessageV2?.message || {};
-  const content = { ...msg, ...ephemeral, ...viewOnce };
-
-  return (
-    content.conversation ||
-    content.extendedTextMessage?.text ||
-    content.imageMessage?.caption ||
-    content.videoMessage?.caption ||
-    content.documentMessage?.caption ||
-    ""
-  );
+function scheduleReconnect() {
+  if (stopping || reconnectTimer) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    startBot().catch((error) => logError("RECONNECT", error));
+  }, 5000);
 }
 
 async function startBot() {
-  if (isStarting) return;
-  isStarting = true;
+  if (starting || stopping) return;
+  starting = true;
+  let current;
 
   try {
-    // Baileys 7.x is ESM; dynamic import keeps the bot's command modules CommonJS.
     const baileys = await import("baileys");
     const makeWASocket = baileys.default || baileys.makeWASocket;
     const useMultiFileAuthState = baileys.useMultiFileAuthState;
     const DisconnectReason = baileys.DisconnectReason;
 
-    const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
-    const sock = makeWASocket({
-      auth: state,
-      logger: pino({ level: process.env.LOG_LEVEL || "info" }),
-      browser: ["Ubuntu", "Chrome", "20.0.04"],
-      markOnlineOnConnect: false,
-      syncFullHistory: false
-    });
-
-    currentSocket = sock;
-    sock.ev.on("creds.update", saveCreds);
-
-    let pairingPhone = null;
-    let pairingCodeRequested = false;
-
-    if (!state.creds.registered) {
-      pairingPhone = await askPhone();
-      if (!/^\\d{8,15}$/.test(pairingPhone)) {
-        throw new Error("PAIRING_NUMBER inválido. Usa código de país y número, solo dígitos.");
-      }
+    if (typeof makeWASocket !== "function" || typeof useMultiFileAuthState !== "function") {
+      throw new Error("La instalación de Baileys no expone makeWASocket/useMultiFileAuthState.");
     }
 
-    sock.ev.on("connection.update", async (update) => {
-      const { connection, lastDisconnect, qr } = update;
+    const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
+    current = makeWASocket({
+      auth: state,
+      logger: pino({ level: LOG_LEVEL }),
+      browser: ["Diego Brando", "Chrome", "1.0.0"],
+      markOnlineOnConnect: false,
+      syncFullHistory: false,
+      generateHighQualityLinkPreview: false
+    });
 
-      // Solicitar el código solo cuando WhatsApp/Baileys ya inició el flujo de emparejamiento.
-      if (qr && pairingPhone && !state.creds.registered && !pairingCodeRequested) {
-        pairingCodeRequested = true;
-        try {
-          const code = await sock.requestPairingCode(pairingPhone);
-          console.log("\\n╔══════════════════════════╗");
-          console.log("║   CÓDIGO DE VINCULACIÓN  ║");
-          console.log("╚══════════════════════════╝");
-          console.log(`CÓDIGO: ${code}`);
-          console.log("En WhatsApp: Dispositivos vinculados > Vincular un dispositivo > Vincular con número de teléfono.");
-        } catch (error) {
-          pairingCodeRequested = false;
-          console.error("[PAIRING] WhatsApp rechazó la solicitud del código:", error?.message || error);
-        }
-      }
+    socket = current;
+    current.ev.on("creds.update", saveCreds);
 
+    let pairingRequested = false;
+    let pairingTimer = null;
+
+    current.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
       if (connection === "open") {
-        console.log("╔══════════════════════════╗");
-        console.log("║   DIEGO BRANDO ONLINE    ║");
-        console.log("╚══════════════════════════╝");
-        console.log("[WHATSAPP] Conexión establecida.");
+        if (pairingTimer) clearTimeout(pairingTimer);
+        console.log("\n╔════════════════════════════════╗");
+        console.log("║       DIEGO BRANDO ONLINE      ║");
+        console.log("╚════════════════════════════════╝");
+        console.log("[WHATSAPP] Sesión conectada correctamente.");
       }
 
       if (connection === "close") {
-        currentSocket = null;
-        const code = lastDisconnect?.error?.output?.statusCode;
-        console.log(`[WHATSAPP] Conexión cerrada. Código: ${code || "desconocido"}`);
+        if (pairingTimer) clearTimeout(pairingTimer);
+        if (socket === current) socket = null;
+        const status = lastDisconnect?.error?.output?.statusCode;
+        console.error(`[WHATSAPP] Conexión cerrada. Estado: ${status || "desconocido"}`);
 
-        if (code !== DisconnectReason.loggedOut && !reconnectTimer) {
-          reconnectTimer = setTimeout(() => {
-            reconnectTimer = null;
-            startBot().catch((error) => console.error("[RECONNECT]", error));
-          }, 5000);
-        } else if (code === DisconnectReason.loggedOut) {
-          console.error("[WHATSAPP] La sesión fue cerrada. Requiere una nueva vinculación.");
+        if (status === DisconnectReason?.loggedOut) {
+          console.error("[WHATSAPP] Sesión cerrada desde WhatsApp. Borra la sesión local solo si deseas vincular de nuevo.");
+          return;
         }
+        scheduleReconnect();
       }
     });
 
-    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (!state.creds.registered) {
+      const number = await askPhone();
+      if (!/^\d{8,15}$/.test(number)) throw new Error("PAIRING_NUMBER debe contener entre 8 y 15 dígitos.");
+
+      // WhatsApp requiere que el socket termine de inicializarse antes de pedir el código.
+      pairingTimer = setTimeout(async () => {
+        if (pairingRequested || socket !== current) return;
+        pairingRequested = true;
+        try {
+          const code = await current.requestPairingCode(number, PAIRING_CODE || undefined);
+          console.log("\n╔════════════════════════════════╗");
+          console.log("║      CÓDIGO DE VINCULACIÓN     ║");
+          console.log("╚════════════════════════════════╝");
+          console.log(`Número: ${number}`);
+          console.log(`Código: ${String(code).match(/.{1,4}/g)?.join("-") || code}`);
+          console.log("WhatsApp > Dispositivos vinculados > Vincular con número de teléfono.");
+        } catch (error) {
+          pairingRequested = false;
+          logError("PAIRING", error);
+          console.error("[PAIRING] No se pudo generar el código. Revisa el número, la versión de Baileys y el estado de la cuenta.");
+        }
+      }, 3000);
+    }
+
+    current.ev.on("messages.upsert", async ({ messages, type }) => {
       if (type !== "notify") return;
 
-      for (const msg of messages) {
+      for (const message of messages || []) {
         try {
-          if (!msg.message || msg.key.fromMe) continue;
-          const from = msg.key.remoteJid;
-          if (!from || from === "status@broadcast" || from.endsWith("@newsletter")) continue;
+          if (!message?.message || message.key?.fromMe) continue;
+          const chat = message.key?.remoteJid;
+          if (!chat || chat === "status@broadcast" || chat.endsWith("@newsletter")) continue;
 
-          const text = getText(msg).trim();
-          if (!text.startsWith(PREFIX)) continue;
+          const parsed = parseCommand(extractText(message), PREFIX);
+          if (!parsed) continue;
 
-          const parts = text.slice(PREFIX.length).trim().split(/\s+/);
-          const commandName = (parts.shift() || "").toLowerCase();
-          const args = parts;
-          if (!commandName) continue;
-
-          console.log(`[COMANDO] ${commandName} | ${from}`);
-          const command = commands.getCommand(commandName);
-
+          console.log(`[COMMAND] .${parsed.name} | ${chat}`);
+          const command = commands.getCommand(parsed.name);
           if (!command || typeof command.execute !== "function") {
-            await sock.sendMessage(from, { text: `⚠️ El comando .${commandName} no existe.` });
+            await current.sendMessage(chat, { text: `⚠️ El comando .${parsed.name} no existe. Usa .menu.` });
             continue;
           }
 
-          await command.execute(sock, msg, args);
+          await command.execute(current, message, parsed.args);
         } catch (error) {
-          console.error("[ERROR DE COMANDO]", error);
-          await sock.sendMessage(msg.key.remoteJid, {
-            text: "❌ Ocurrió un error al ejecutar el comando."
-          }).catch(() => {});
+          logError("COMMAND", error);
+          const chat = message?.key?.remoteJid;
+          if (chat) await current.sendMessage(chat, { text: "❌ Ocurrió un error al ejecutar el comando." }).catch(() => {});
         }
       }
     });
 
-    console.log("[DIEGO] Sistema de comandos iniciado.");
+    console.log("[DIEGO] Módulos y eventos inicializados.");
   } finally {
-    isStarting = false;
+    starting = false;
   }
 }
 
+process.on("SIGINT", () => {
+  stopping = true;
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  if (socket) socket.end(undefined);
+  process.exit(0);
+});
+process.on("SIGTERM", () => {
+  stopping = true;
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  if (socket) socket.end(undefined);
+  process.exit(0);
+});
+process.on("unhandledRejection", (error) => logError("UNHANDLED", error));
+
 startBot().catch((error) => {
-  console.error("[FATAL] Error al iniciar Diego:", error);
-  process.exit(1);
+  logError("FATAL", error);
+  process.exitCode = 1;
 });
